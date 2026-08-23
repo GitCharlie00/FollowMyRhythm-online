@@ -1,425 +1,482 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Settings, X, Plus, Trash2 } from 'lucide-react';
 
-const ChitarraTrainer = () => {
-  // --- STATO ---
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [bpm, setBpm] = useState(80);
-  const [currentBeat, setCurrentBeat] = useState(0);
-  const [currentChord, setCurrentChord] = useState(0);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [chordSoundEnabled, setChordSoundEnabled] = useState(true);
-  const [countInDone, setCountInDone] = useState(false);
-  const [countInBeat, setCountInBeat] = useState(0);
-  const [showSettings, setShowSettings] = useState(false);
-  
-  // Dati Canzone
-  const [songTitle, setSongTitle] = useState('Alzo gli occhi verso i monti');
-  const [chordsInput, setChordsInput] = useState('SOL SIm DO RE SOL DO SOL RE DO SOL');
-  
-  // Pattern Ritmico
-  const [customPattern, setCustomPattern] = useState([
-    { direction: 'GIÙ', duration: 1, beat: '1' },
-    { direction: 'GIÙ', duration: 1, beat: '2' },
+/* ------------------------------------------------------------------ */
+/* Accordi: frequenze delle 6 corde (Hz)                               */
+/* ------------------------------------------------------------------ */
+const CHORDS = {
+  'DO':   [130.81, 164.81, 196.00, 261.63, 329.63, 523.25],
+  'DO7':  [130.81, 164.81, 233.08, 261.63, 329.63, 466.16],
+  'DOm':  [130.81, 155.56, 196.00, 261.63, 311.13, 466.16],
+  'RE':   [146.83, 220.00, 293.66, 369.99, 440.00, 587.33],
+  'REm':  [146.83, 220.00, 293.66, 349.23, 440.00, 587.33],
+  'RE7':  [146.83, 220.00, 261.63, 293.66, 369.99, 440.00],
+  'MI':   [82.41, 164.81, 207.65, 246.94, 329.63, 415.30],
+  'MIm':  [82.41, 164.81, 196.00, 246.94, 329.63, 392.00],
+  'MI7':  [82.41, 164.81, 207.65, 293.66, 329.63, 392.00],
+  'FA':   [87.31, 130.81, 174.61, 220.00, 261.63, 349.23],
+  'FAm':  [87.31, 130.81, 174.61, 207.65, 261.63, 349.23],
+  'FA#m': [92.50, 138.59, 185.00, 220.00, 277.18, 369.99],
+  'FA#m7':[92.50, 138.59, 164.81, 220.00, 277.18, 329.63],
+  'SOL':  [98.00, 196.00, 246.94, 293.66, 392.00, 493.88],
+  'SOLm': [98.00, 196.00, 233.08, 293.66, 392.00, 466.16],
+  'SOL#m':[103.83, 207.65, 246.94, 311.13, 415.30, 493.88],
+  'SOL7': [98.00, 196.00, 246.94, 293.66, 349.23, 392.00],
+  'LA':   [110.00, 164.81, 220.00, 277.18, 329.63, 440.00],
+  'LAm':  [110.00, 164.81, 220.00, 261.63, 329.63, 440.00],
+  'LA7':  [110.00, 164.81, 196.00, 220.00, 277.18, 329.63],
+  'SI':   [123.47, 185.00, 246.94, 311.13, 369.99, 493.88],
+  'SIb':  [116.54, 174.61, 233.08, 293.66, 349.23, 466.16],
+  'SIm':  [123.47, 185.00, 246.94, 293.66, 369.99, 493.88],
+};
+const CHORD_LOOKUP = {};
+Object.keys(CHORDS).forEach((k) => { CHORD_LOOKUP[k.toLowerCase()] = k; });
+const resolveChord = (name) => CHORD_LOOKUP[String(name).toLowerCase()] || null;
+
+/* ------------------------------------------------------------------ */
+/* Stato di default + persistenza                                      */
+/* ------------------------------------------------------------------ */
+const DEFAULTS = {
+  title: 'Alzo gli occhi verso i monti',
+  chords: 'SOL SIm DO RE SOL DO SOL RE DO SOL',
+  bpm: 80,
+  click: true,
+  chordSound: true,
+  pattern: [
+    { direction: 'GIÙ', duration: 1,   beat: '1' },
+    { direction: 'GIÙ', duration: 1,   beat: '2' },
     { direction: 'GIÙ', duration: 0.5, beat: '3' },
-    { direction: 'SU', duration: 0.5, beat: '&' },
+    { direction: 'SU',  duration: 0.5, beat: '&' },
     { direction: 'GIÙ', duration: 0.5, beat: '4' },
-    { direction: 'SU', duration: 0.5, beat: '&' }
-  ]);
-  
-  // --- REFS (Il motore stabile) ---
-  const audioContextRef = useRef(null);
-  const timeoutRef = useRef(null);
-  
-  // Refs per accesso sincrono
-  const isPlayingRef = useRef(false); 
-  const beatIndexRef = useRef(0);
-  const chordIndexRef = useRef(0);
-  const songRef = useRef([]);      
-  const patternRef = useRef([]);   
-  const isCountingRef = useRef(false);
-  
-  // --- CALCOLO DATI ---
-  const rawSong = chordsInput.trim().split(/\s+/).map(chord => ({ chord, bars: 1 }));
-  const rawPattern = customPattern.map((p, i) => ({
-    ...p,
-    isDown: p.direction === 'GIÙ',
-    isFirst: i === 0
-  }));
+    { direction: 'SU',  duration: 0.5, beat: '&' },
+  ],
+};
+const STORAGE_KEY = 'followmyrhythm';
 
-  // Sync Refs
-  useEffect(() => {
-    songRef.current = rawSong;
-    patternRef.current = rawPattern;
-  }, [rawSong, rawPattern]);
+function loadState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const merged = { ...DEFAULTS, ...saved };
+    if (!Array.isArray(merged.pattern) || !merged.pattern.length) merged.pattern = DEFAULTS.pattern;
+    return merged;
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
 
-  // --- MOTORE AUDIO ---
-  const ensureAudioContext = () => {
-    if (!audioContextRef.current) {
-      audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioContextRef.current.state === 'suspended') {
-      audioContextRef.current.resume();
-    }
-    return audioContextRef.current;
-  };
-
-  const noteFrequencies = {
-    'DO': [130.81, 164.81, 196.00, 261.63, 329.63, 523.25],
-    'DO7': [130.81, 164.81, 196.00, 233.08, 261.63, 329.63],
-    'DOm': [130.81, 155.56, 196.00, 261.63, 311.13, 392.00],
-    'RE': [146.83, 220.00, 293.66, 146.83, 220.00, 369.99],
-    'REm': [146.83, 220.00, 293.66, 146.83, 174.61, 220.00],
-    'RE7': [146.83, 220.00, 261.63, 146.83, 220.00, 293.66],
-    'MI': [164.81, 246.94, 329.63, 164.81, 207.65, 329.63],
-    'MIm': [164.81, 246.94, 329.63, 164.81, 196.00, 246.94],
-    'MI7': [164.81, 246.94, 293.66, 164.81, 196.00, 246.94],
-    'FA': [87.31, 174.61, 220.00, 261.63, 349.23, 174.61],
-    'FAm': [87.31, 174.61, 207.65, 261.63, 349.23, 174.61],
-    'FA#m': [92.50, 185.00, 220.00, 277.18, 369.99, 185.00],
-    'FA#m7': [92.50, 185.00, 220.00, 164.81, 277.18, 185.00],
-    'SOL': [196.00, 246.94, 293.66, 392.00, 493.88, 196.00],
-    'SOLm': [196.00, 233.08, 293.66, 392.00, 466.16, 196.00],
-    'SOL#m': [207.65, 246.94, 311.13, 415.30, 493.88, 207.65],
-    'SOL7': [196.00, 246.94, 293.66, 174.61, 392.00, 196.00],
-    'LA': [110.00, 220.00, 277.18, 329.63, 440.00, 220.00],
-    'LAm': [110.00, 220.00, 261.63, 329.63, 440.00, 220.00],
-    'LA7': [110.00, 220.00, 277.18, 196.00, 329.63, 220.00],
-    'SI': [123.47, 246.94, 369.99, 493.88, 246.94, 123.47],
-    'SIb': [116.54, 233.08, 349.23, 466.16, 233.08, 116.54],
-    'SIm': [123.47, 246.94, 293.66, 369.99, 493.88, 246.94]
-  };
-
-  const playClick = (isAccent) => {
-    if (!soundEnabled) return;
-    const ctx = ensureAudioContext();
-    const oscillator = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-    oscillator.connect(gainNode);
-    gainNode.connect(ctx.destination);
-    oscillator.frequency.value = isAccent ? 1200 : 800;
-    gainNode.gain.value = isAccent ? 0.3 : 0.15;
-    oscillator.start(ctx.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
-    oscillator.stop(ctx.currentTime + 0.05);
-  };
-
-  const playChord = (chordName, isDown) => {
-    if (!chordSoundEnabled) return;
-    const ctx = ensureAudioContext();
-    const cleanName = chordName ? chordName.trim() : 'DO';
-    const frequencies = noteFrequencies[cleanName] || noteFrequencies['DO'];
-    const now = ctx.currentTime;
-    const duration = 0.3;
-    const baseVolume = 0.08;
-    
-    frequencies.forEach((freq, index) => {
-      const oscillator = ctx.createOscillator();
-      const gainNode = ctx.createGain();
-      oscillator.connect(gainNode);
-      gainNode.connect(ctx.destination);
-      oscillator.frequency.value = freq;
-      oscillator.type = 'triangle';
-      const volume = isDown ? baseVolume * 1.2 : baseVolume * 0.9;
-      gainNode.gain.value = volume;
-      const delay = isDown ? index * 0.005 : (5 - index) * 0.005;
-      oscillator.start(now + delay);
-      gainNode.gain.exponentialRampToValueAtTime(0.01, now + delay + duration);
-      oscillator.stop(now + delay + duration);
-    });
-  };
-
-  // --- LOOP PRINCIPALE ---
-  useEffect(() => {
-    if (!isPlaying) {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      return;
-    }
-    const quarterNote = (60 / bpm) * 1000;
-
-    // Logica Count-In
-    if (!countInDone && !isCountingRef.current) {
-      isCountingRef.current = true;
-      let count = 0;
-      const runCountIn = () => {
-        if (!isPlayingRef.current) return;
-        count++;
-        if (count <= 4) {
-          setCountInBeat(count);
-          playClick(count === 1);
-          timeoutRef.current = setTimeout(runCountIn, quarterNote);
-        } else {
-          isCountingRef.current = false;
-          setCountInDone(true);
-          setCountInBeat(0);
-          runMainLoop();
-        }
-      };
-      runCountIn();
-      return;
-    }
-
-    if (countInDone && isPlaying) {
-      runMainLoop();
-    }
-
-    function runMainLoop() {
-        const scheduleNext = () => {
-            if (!isPlayingRef.current) return;
-            const livePattern = patternRef.current;
-            const liveSong = songRef.current;
-            
-            // 1. Pattern
-            const beatIndex = beatIndexRef.current % livePattern.length;
-            const currentPatternStep = livePattern[beatIndex];
-
-            // 2. Accordo
-            let activeChordIndex = chordIndexRef.current;
-            if (beatIndex === 0 && beatIndexRef.current > 0) {
-                const nextChordIdx = (activeChordIndex + 1) % liveSong.length;
-                chordIndexRef.current = nextChordIdx; 
-                setCurrentChord(nextChordIdx);        
-                activeChordIndex = nextChordIdx;      
-            }
-            
-            // 3. Audio
-            playClick(currentPatternStep.isFirst);
-            if (liveSong[activeChordIndex]) {
-                playChord(liveSong[activeChordIndex].chord, currentPatternStep.isDown);
-            }
-            
-            // 4. UI
-            setCurrentBeat(beatIndex);
-            
-            // Next step
-            beatIndexRef.current++;
-            const durationMultiplier = parseFloat(currentPatternStep.duration) || 1;
-            const nextDuration = durationMultiplier * quarterNote;
-            timeoutRef.current = setTimeout(scheduleNext, nextDuration);
-        };
-
-        if (!timeoutRef.current || countInDone) {
-            scheduleNext();
-        }
-    }
-
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
-  }, [isPlaying, countInDone, bpm]); 
-
-  // --- CONTROLLI ---
-  const togglePlay = () => {
-    if (isPlaying) {
-      setIsPlaying(false);
-      isPlayingRef.current = false;
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-      isCountingRef.current = false;
-    } else {
-      ensureAudioContext();
-      setCountInDone(false);
-      beatIndexRef.current = 0; 
-      setIsPlaying(true);
-      isPlayingRef.current = true; 
-    }
-  };
-
-  const reset = () => {
-    setIsPlaying(false);
-    isPlayingRef.current = false;
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = null;
-    isCountingRef.current = false;
-    setCurrentBeat(0);
-    setCurrentChord(0);
-    setCountInDone(false);
-    setCountInBeat(0);
-    beatIndexRef.current = 0;
-    chordIndexRef.current = 0;
-  };
-
-  const adjustBpm = (change) => setBpm(prev => Math.max(40, Math.min(200, prev + change)));
-  const addPatternStep = () => setCustomPattern([...customPattern, { direction: 'GIÙ', duration: 0.5, beat: '?' }]);
-  const removePatternStep = (index) => { if (customPattern.length > 1) setCustomPattern(customPattern.filter((_, i) => i !== index)); };
-  const updatePatternStep = (index, field, value) => {
-    const newPattern = [...customPattern];
-    newPattern[index][field] = value;
-    setCustomPattern(newPattern);
-  };
-  const nextChordDisplayIndex = (currentChord + 1) % rawSong.length;
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 p-4 flex items-center justify-center">
-      <style>{`
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-      `}</style>
-
-      <div className="max-w-4xl w-full bg-white/10 backdrop-blur-lg rounded-3xl shadow-2xl p-8">
-        
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="flex items-center justify-center gap-4 mb-2">
-            <h1 className="text-4xl font-bold text-white">🎸 {songTitle}</h1>
-            <button onClick={() => setShowSettings(!showSettings)} className="bg-white/10 hover:bg-white/20 text-white rounded-lg p-2 transition-all">
-              <Settings size={24} />
-            </button>
-          </div>
-          <p className="text-blue-200 text-lg">Metronomo Visivo Interattivo</p>
-        </div>
-
-        {/* Settings */}
-        {showSettings && (
-          <div className="mb-8 bg-white/10 rounded-xl p-6 max-h-96 overflow-y-auto scrollbar-hide">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-white font-bold text-xl">⚙️ Impostazioni</h3>
-              <button onClick={() => setShowSettings(false)} className="text-white/70 hover:text-white"><X size={24} /></button>
-            </div>
-            <div className="space-y-6">
-              <div>
-                <label className="text-white/70 text-sm block mb-2">Titolo Canzone</label>
-                <input type="text" value={songTitle} onChange={(e) => setSongTitle(e.target.value)} className="w-full bg-white/10 text-white rounded-lg px-4 py-2 border border-white/20 focus:border-white/50 focus:outline-none" />
-              </div>
-              <div>
-                <label className="text-white/70 text-sm block mb-2">Progressione Accordi</label>
-                <input type="text" value={chordsInput} onChange={(e) => { setChordsInput(e.target.value); chordIndexRef.current = 0; setCurrentChord(0); }} className="w-full bg-white/10 text-white rounded-lg px-4 py-2 border border-white/20 focus:border-white/50 focus:outline-none" />
-              </div>
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <label className="text-white/70 text-sm">Pattern Ritmo</label>
-                  <button onClick={addPatternStep} className="bg-green-500 hover:bg-green-600 text-white rounded-lg px-3 py-1 text-xs flex items-center gap-1"><Plus size={14} /> Aggiungi</button>
-                </div>
-                <div className="space-y-2">
-                  {customPattern.map((step, index) => (
-                    <div key={index} className="bg-white/5 rounded-lg p-3 flex items-center gap-2">
-                      <div className="text-white/70 text-sm w-8">{index + 1}.</div>
-                      <select value={step.direction} onChange={(e) => updatePatternStep(index, 'direction', e.target.value)} className="bg-white/10 text-white rounded px-2 py-1 text-sm border border-white/20 focus:outline-none"><option value="GIÙ">↓ GIÙ</option><option value="SU">↑ SU</option></select>
-                      <select value={step.duration} onChange={(e) => updatePatternStep(index, 'duration', parseFloat(e.target.value))} className="bg-white/10 text-white rounded px-2 py-1 text-sm border border-white/20 focus:outline-none"><option value="2">2/4</option><option value="1">1/4</option><option value="0.5">1/8</option><option value="0.25">1/16</option></select>
-                      <input type="text" value={step.beat} onChange={(e) => updatePatternStep(index, 'beat', e.target.value)} className="bg-white/10 text-white rounded px-2 py-1 text-sm w-12 border border-white/20 focus:outline-none text-center" />
-                      {customPattern.length > 1 && <button onClick={() => removePatternStep(index)} className="bg-red-500/20 hover:bg-red-500/40 text-red-300 rounded p-1"><Trash2 size={16} /></button>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Count-in */}
-        {isPlaying && !countInDone && (
-          <div className="mb-8 text-center">
-            <div className="inline-block bg-gradient-to-r from-yellow-400 to-orange-500 rounded-2xl px-16 py-8 shadow-2xl animate-pulse">
-              <div className="text-white/70 text-lg mb-2">PREPÀRATI</div>
-              <div className="text-8xl font-black text-white">{countInBeat}</div>
-            </div>
-          </div>
-        )}
-
-        {/* Accordi Display */}
-        {(!isPlaying || countInDone) && (
-          <div className="mb-8 flex items-center justify-center gap-4">
-            <div className="inline-block bg-gradient-to-r from-yellow-400 to-orange-500 rounded-2xl px-12 py-6 shadow-2xl transform transition-all duration-300">
-              <div className="text-white/70 text-sm mb-1 text-center">ACCORDO CORRENTE</div>
-              <div className="text-6xl font-black text-white text-center">{rawSong[currentChord] ? rawSong[currentChord].chord : '-'}</div>
-            </div>
-            <div className="text-white text-4xl">→</div>
-            <div className="inline-block bg-white/20 rounded-2xl px-8 py-4 shadow-lg">
-              <div className="text-white/60 text-xs mb-1 text-center">PROSSIMO</div>
-              <div className="text-3xl font-bold text-white/80 text-center">{rawSong[nextChordDisplayIndex] ? rawSong[nextChordDisplayIndex].chord : '-'}</div>
-            </div>
-          </div>
-        )}
-
-        {/* Pattern Visivo - FIX: Pallino unico */}
-        {(!isPlaying || countInDone) && (
-          <div className="mb-8 overflow-x-auto overflow-y-hidden py-8 px-4 scrollbar-hide">
-            <div className="flex gap-4 justify-center min-w-max mx-auto w-fit p-4">
-              {rawPattern.map((move, index) => {
-                const isActive = currentBeat === index && isPlaying;
-                const isPast = currentBeat > index && isPlaying;
-                return (
-                  <div key={index} className={`relative rounded-2xl p-6 transition-all duration-150 flex-shrink-0 w-24 ${isActive ? 'bg-gradient-to-br from-green-400 to-emerald-500 scale-110 shadow-2xl shadow-green-500/50' : isPast ? 'bg-white/20' : 'bg-white/10'} ${move.isFirst ? 'ring-4 ring-yellow-400' : ''}`}>
-                    
-                    <div className={`absolute -top-3 -left-3 text-xs font-bold rounded-full w-7 h-7 flex items-center justify-center z-10 ${move.isFirst ? 'bg-yellow-400 text-black' : 'bg-white/30 text-white'}`}>
-                      {move.beat}
-                    </div>
-
-                    <div className="text-center">
-                      <div className={`text-5xl transition-all duration-150 ${isActive ? 'text-white animate-bounce' : 'text-white/60'}`}>{move.isDown ? '↓' : '↑'}</div>
-                      <div className={`text-xs font-bold mt-2 ${isActive ? 'text-white' : 'text-white/50'}`}>{move.direction}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Progressione */}
-        <div className="mb-8 bg-white/5 rounded-xl p-8 overflow-x-auto scrollbar-hide">
-          <div className="text-white/70 text-sm mb-4 text-center">PROGRESSIONE</div>
-          <div className="flex gap-3 justify-center min-w-max mx-auto w-fit">
-            {rawSong.map((item, index) => (
-              <div key={index} className={`px-4 py-2 rounded-lg font-bold transition-all duration-300 ${currentChord === index ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white scale-110 shadow-lg z-10' : index === nextChordDisplayIndex ? 'bg-white/30 text-white ring-2 ring-white/50' : 'bg-white/10 text-white/50'}`}>
-                {item.chord}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Controlli & Modulazione Velocità - REINSERITO */}
-        <div className="space-y-6">
-          
-          {/* Sezione BPM (Modulazione Velocità) */}
-          <div className="bg-white/5 rounded-xl p-6">
-            <div className="text-white/70 text-sm mb-3 text-center">VELOCITÀ (BPM)</div>
-            <div className="flex items-center justify-center gap-4">
-              <button onClick={() => adjustBpm(-5)} className="bg-white/10 hover:bg-white/20 text-white rounded-lg px-4 py-2 font-bold transition-all">-5</button>
-              <div className="text-4xl font-black text-white w-24 text-center">{bpm}</div>
-              <button onClick={() => adjustBpm(5)} className="bg-white/10 hover:bg-white/20 text-white rounded-lg px-4 py-2 font-bold transition-all">+5</button>
-            </div>
-          </div>
-
-          {/* Pulsanti */}
-          <div className="flex flex-wrap gap-4 justify-center">
-            <button onClick={togglePlay} className={`flex items-center gap-2 px-8 py-4 rounded-xl font-bold text-lg transition-all transform hover:scale-105 shadow-xl ${isPlaying ? 'bg-gradient-to-r from-red-500 to-pink-600' : 'bg-gradient-to-r from-green-500 to-emerald-600'} text-white`}>
-              {isPlaying ? <Pause size={24} /> : <Play size={24} />} {isPlaying ? 'PAUSA' : 'PLAY'}
-            </button>
-            <button onClick={reset} className="flex items-center gap-2 px-8 py-4 rounded-xl font-bold text-lg bg-white/10 hover:bg-white/20 text-white transition-all transform hover:scale-105 shadow-xl">
-              <RotateCcw size={24} /> RESET
-            </button>
-            <button onClick={() => setSoundEnabled(!soundEnabled)} className={`flex items-center gap-2 px-6 py-4 rounded-xl font-bold text-sm transition-all transform hover:scale-105 shadow-xl ${soundEnabled ? 'bg-gradient-to-r from-blue-500 to-cyan-600 text-white' : 'bg-white/10 text-white/50'}`}>
-              {soundEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />} <span className="hidden sm:inline">CLICK</span>
-            </button>
-            <button onClick={() => setChordSoundEnabled(!chordSoundEnabled)} className={`flex items-center gap-2 px-6 py-4 rounded-xl font-bold text-sm transition-all transform hover:scale-105 shadow-xl ${chordSoundEnabled ? 'bg-gradient-to-r from-purple-500 to-pink-600 text-white' : 'bg-white/10 text-white/50'}`}>
-              🎸 <span className="hidden sm:inline">ACCORDI</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Legenda */}
-        <div className="mt-8 bg-white/5 rounded-xl p-4">
-          <div className="text-white/70 text-sm mb-2 text-center font-bold">LEGENDA</div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-white/80">
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded-full bg-gradient-to-br from-green-400 to-emerald-500"></div><span>Plettrata attiva</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded-full ring-2 ring-yellow-400"></div><span>Primo battere (accento)</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded-full bg-white/20"></div><span>Plettrata passata</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="text-white/70 font-bold">⚙️</div><span>Personalizza ritmo e accordi</span>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-  );
+const escapeSong = (chords) => {
+  const list = chords.trim().split(/\s+/).filter(Boolean);
+  return list.length ? list : ['SOL'];
 };
 
-export default ChitarraTrainer;
+export default function App() {
+  const initialRef = useRef(null);
+  if (initialRef.current === null) initialRef.current = loadState();
+  const initial = initialRef.current;
+
+  // --- Stato persistito (input controllati) ---
+  const [title, setTitle] = useState(initial.title);
+  const [chords, setChords] = useState(initial.chords);
+  const [pattern, setPattern] = useState(initial.pattern);
+  const [bpm, setBpm] = useState(initial.bpm);
+  const [click, setClick] = useState(initial.click);
+  const [chordSound, setChordSound] = useState(initial.chordSound);
+
+  // --- Stato UI ---
+  const [showSettings, setShowSettings] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [activeStep, setActiveStep] = useState(-1);
+  const [displayChord, setDisplayChord] = useState(0);
+  const [countNum, setCountNum] = useState(0); // 0 = niente count-in
+
+  const song = escapeSong(chords);
+
+  // --- Mirror refs per il motore (accesso sincrono, niente stale closure) ---
+  const bpmRef = useRef(bpm);
+  const patternRef = useRef(pattern);
+  const songRef = useRef(song);
+  const clickRef = useRef(click);
+  const chordSoundRef = useRef(chordSound);
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { patternRef.current = pattern; }, [pattern]);
+  useEffect(() => { songRef.current = song; });
+  useEffect(() => { clickRef.current = click; }, [click]);
+  useEffect(() => { chordSoundRef.current = chordSound; }, [chordSound]);
+
+  // --- Persistenza ---
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ title, chords, pattern, bpm, click, chordSound }));
+    } catch { /* storage non disponibile: ignora */ }
+  }, [title, chords, pattern, bpm, click, chordSound]);
+
+  /* ---------------- Motore audio + sequencer ---------------- */
+  const ctxRef = useRef(null);
+  const playingRef = useRef(false);
+  const schedTimerRef = useRef(null);
+  const rafRef = useRef(null);
+  const nextTimeRef = useRef(0);
+  const stepIdxRef = useRef(0);
+  const chordIdxRef = useRef(0);
+  const countRef = useRef(0);
+  const queueRef = useRef([]);
+  const wakeLockRef = useRef(null);
+
+  const ensureAudio = useCallback(() => {
+    if (!ctxRef.current) ctxRef.current = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctxRef.current.state === 'suspended') ctxRef.current.resume();
+    return ctxRef.current;
+  }, []);
+
+  const clickAt = useCallback((time, accent) => {
+    if (!clickRef.current) return;
+    const ctx = ctxRef.current;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = accent ? 1200 : 800;
+    gain.gain.setValueAtTime(accent ? 0.3 : 0.15, time);
+    gain.gain.exponentialRampToValueAtTime(0.01, time + 0.05);
+    osc.start(time);
+    osc.stop(time + 0.06);
+  }, []);
+
+  const chordAt = useCallback((time, name, isDown) => {
+    if (!chordSoundRef.current) return;
+    const key = resolveChord(name);
+    if (!key) return;
+    const ctx = ctxRef.current;
+    const freqs = CHORDS[key].slice();
+    if (!isDown) freqs.reverse(); // pennata in su: dalle corde acute
+    const dur = 0.55;
+    const vol = 0.15 / freqs.length;
+    freqs.forEach((f, i) => {
+      const t = time + i * 0.012; // sfasamento = effetto strum
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.start(t);
+      osc.stop(t + dur);
+    });
+  }, []);
+
+  const schedule = useCallback(() => {
+    const ctx = ctxRef.current;
+    const spb = () => 60 / bpmRef.current;
+    const lookahead = document.hidden ? 1.2 : 0.15;
+    while (nextTimeRef.current < ctx.currentTime + lookahead) {
+      const t = nextTimeRef.current;
+      if (countRef.current > 0) {
+        clickAt(t, countRef.current === 4);
+        queueRef.current.push({ time: t, count: 5 - countRef.current });
+        nextTimeRef.current += spb();
+        countRef.current -= 1;
+      } else {
+        const pat = patternRef.current;
+        const sng = songRef.current;
+        const i = stepIdxRef.current % pat.length;
+        const c = chordIdxRef.current % sng.length;
+        const step = pat[i];
+        clickAt(t, i === 0);
+        chordAt(t, sng[c], step.direction === 'GIÙ');
+        queueRef.current.push({ time: t, step: i, chord: c });
+        nextTimeRef.current += step.duration * spb();
+        stepIdxRef.current = i + 1;
+        if (stepIdxRef.current >= pat.length) {
+          stepIdxRef.current = 0;
+          chordIdxRef.current = (c + 1) % sng.length;
+        }
+      }
+    }
+  }, [clickAt, chordAt]);
+
+  const drawLoop = useCallback(() => {
+    if (!playingRef.current) return;
+    const now = ctxRef.current.currentTime;
+    let ev = null;
+    while (queueRef.current.length && queueRef.current[0].time <= now) ev = queueRef.current.shift();
+    if (ev) {
+      if (ev.count !== undefined) {
+        setCountNum(ev.count);
+      } else {
+        setCountNum(0);
+        setActiveStep(ev.step);
+        setDisplayChord(ev.chord);
+      }
+    }
+    rafRef.current = requestAnimationFrame(drawLoop);
+  }, []);
+
+  const requestWakeLock = useCallback(() => {
+    if (!('wakeLock' in navigator)) return;
+    navigator.wakeLock.request('screen')
+      .then((l) => { wakeLockRef.current = l; })
+      .catch(() => {});
+  }, []);
+  const releaseWakeLock = useCallback(() => {
+    if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; }
+  }, []);
+
+  const start = useCallback(() => {
+    const ctx = ensureAudio();
+    playingRef.current = true;
+    countRef.current = 4;
+    stepIdxRef.current = 0;
+    queueRef.current = [];
+    nextTimeRef.current = ctx.currentTime + 0.1;
+    schedule();
+    schedTimerRef.current = setInterval(schedule, 25);
+    rafRef.current = requestAnimationFrame(drawLoop);
+    requestWakeLock();
+    setIsPlaying(true);
+  }, [ensureAudio, schedule, drawLoop, requestWakeLock]);
+
+  const stop = useCallback(() => {
+    playingRef.current = false;
+    if (schedTimerRef.current) { clearInterval(schedTimerRef.current); schedTimerRef.current = null; }
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    queueRef.current = [];
+    releaseWakeLock();
+    setCountNum(0);
+    setActiveStep(-1);
+    setIsPlaying(false);
+  }, [releaseWakeLock]);
+
+  const reset = useCallback(() => {
+    stop();
+    stepIdxRef.current = 0;
+    chordIdxRef.current = 0;
+    setDisplayChord(0);
+  }, [stop]);
+
+  const togglePlay = useCallback(() => {
+    if (playingRef.current) stop(); else start();
+  }, [start, stop]);
+
+  // Cleanup allo smontaggio
+  useEffect(() => () => {
+    playingRef.current = false;
+    if (schedTimerRef.current) clearInterval(schedTimerRef.current);
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    releaseWakeLock();
+  }, [releaseWakeLock]);
+
+  // Riacquisisci il wake lock quando la scheda torna visibile
+  useEffect(() => {
+    const onVis = () => {
+      if (playingRef.current && document.visibilityState === 'visible') requestWakeLock();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [requestWakeLock]);
+
+  // Barra spaziatrice = play/pausa (da PC)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code !== 'Space') return;
+      const t = e.target.tagName;
+      if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || t === 'BUTTON') return;
+      e.preventDefault();
+      togglePlay();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [togglePlay]);
+
+  /* ---------------- Handler UI ---------------- */
+  const adjustBpm = (d) => setBpm((v) => Math.max(40, Math.min(200, v + d)));
+
+  const changeChords = (value) => {
+    setChords(value);
+    chordIdxRef.current = 0;
+    setDisplayChord(0);
+  };
+
+  const addStep = () => setPattern((p) => [...p, { direction: 'GIÙ', duration: 0.5, beat: '&' }]);
+  const removeStep = (i) => setPattern((p) => (p.length > 1 ? p.filter((_, j) => j !== i) : p));
+  const updateStep = (i, field, value) => setPattern((p) => p.map((s, j) => (j === i ? { ...s, [field]: value } : s)));
+
+  const displayCur = ((displayChord % song.length) + song.length) % song.length;
+  const displayNext = (displayCur + 1) % song.length;
+
+  /* ---------------- Render ---------------- */
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="title-row">
+          <h1>🎸 {title || 'FollowMyRhythm'}</h1>
+          <button className="btn-icon" aria-label="Impostazioni" title="Impostazioni"
+                  onClick={() => setShowSettings((s) => !s)}>
+            <Settings size={22} />
+          </button>
+        </div>
+        <p className="subtitle">Metronomo visivo per ritmica di chitarra</p>
+      </header>
+
+      {showSettings && (
+        <section className="card settings">
+          <div className="settings-head">
+            <h2>⚙️ Impostazioni</h2>
+            <button className="btn-icon" aria-label="Chiudi impostazioni" onClick={() => setShowSettings(false)}>
+              <X size={22} />
+            </button>
+          </div>
+
+          <div className="field">
+            <label htmlFor="titleInput">Titolo canzone</label>
+            <input id="titleInput" type="text" value={title} autoComplete="off"
+                   placeholder="Es: Alzo gli occhi verso i monti"
+                   onChange={(e) => setTitle(e.target.value)} />
+          </div>
+
+          <div className="field">
+            <label htmlFor="chordsInput">Progressione accordi (separati da spazio)</label>
+            <input id="chordsInput" type="text" value={chords} autoComplete="off" autoCapitalize="characters"
+                   placeholder="Es: SOL SIm DO RE SOL"
+                   onChange={(e) => changeChords(e.target.value)} />
+            <p className="hint">Accordi disponibili: {Object.keys(CHORDS).join(', ')}</p>
+          </div>
+
+          <div className="field">
+            <div className="pat-head">
+              <label style={{ margin: 0 }}>Pattern ritmo personalizzato</label>
+              <button className="btn btn-add" onClick={addStep}><Plus size={16} /> Aggiungi</button>
+            </div>
+            <div className="pat-rows">
+              {pattern.map((step, i) => (
+                <div className="pat-row" key={i}>
+                  <span className="idx">{i + 1}.</span>
+                  <select aria-label={`Direzione pennata ${i + 1}`} value={step.direction}
+                          onChange={(e) => updateStep(i, 'direction', e.target.value)}>
+                    <option value="GIÙ">↓ GIÙ</option>
+                    <option value="SU">↑ SU</option>
+                  </select>
+                  <select aria-label={`Durata pennata ${i + 1}`} value={String(step.duration)}
+                          onChange={(e) => updateStep(i, 'duration', parseFloat(e.target.value))}>
+                    <option value="2">2/4</option>
+                    <option value="1">1/4</option>
+                    <option value="0.5">1/8</option>
+                    <option value="0.25">1/16</option>
+                  </select>
+                  <input type="text" maxLength={2} value={step.beat}
+                         aria-label={`Etichetta pennata ${i + 1}`}
+                         onChange={(e) => updateStep(i, 'beat', e.target.value)} />
+                  {pattern.length > 1 && (
+                    <button className="btn-del" aria-label={`Elimina pennata ${i + 1}`}
+                            onClick={() => removeStep(i)}>
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="hint">
+              Configura direzione (↓/↑), durata ed etichetta per ogni pennata.
+              Le modifiche si salvano da sole su questo dispositivo.
+            </p>
+          </div>
+        </section>
+      )}
+
+      <section className="chords-now">
+        <div className="chord-main">
+          <div className="label">Accordo corrente</div>
+          <div className="value">{song[displayCur]}</div>
+        </div>
+        <div className="chord-arrow">→</div>
+        <div className="chord-next">
+          <div className="label">Prossimo</div>
+          <div className="value">{song[displayNext]}</div>
+        </div>
+      </section>
+
+      <section className="pattern-scroll">
+        <div className="pattern-row">
+          {pattern.map((step, i) => {
+            const isFirst = i === 0;
+            const cls = ['step'];
+            if (isFirst) cls.push('first');
+            if (isPlaying && i === activeStep) cls.push('on');
+            else if (isPlaying && activeStep >= 0 && i < activeStep) cls.push('past');
+            return (
+              <div className={cls.join(' ')} key={i}>
+                <span className="tag tag-beat">{step.beat}</span>
+                {isFirst && <span className="tag tag-one">1</span>}
+                <div className="arrow">{step.direction === 'GIÙ' ? '↓' : '↑'}</div>
+                <div className="dir">{step.direction === 'GIÙ' ? 'GIÙ' : 'SU'}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="label">Progressione</div>
+        <div className="prog-row">
+          {song.map((name, i) => {
+            const cls = ['chip'];
+            if (!resolveChord(name)) cls.push('unknown');
+            if (i === displayCur) cls.push('now');
+            else if (i === displayNext && displayNext !== displayCur) cls.push('next');
+            return <div className={cls.join(' ')} key={i}>{name}</div>;
+          })}
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="label">Velocità (BPM)</div>
+        <div className="bpm-controls">
+          <button className="btn" onClick={() => adjustBpm(-5)}>−5</button>
+          <div className="bpm-value">{bpm}</div>
+          <button className="btn" onClick={() => adjustBpm(5)}>+5</button>
+        </div>
+        <input className="bpm-slider" type="range" min="40" max="200" step="1" value={bpm}
+               aria-label="BPM" onChange={(e) => setBpm(parseInt(e.target.value, 10))} />
+      </section>
+
+      <section className="actions">
+        <button className={`btn btn-play${isPlaying ? ' playing' : ''}`} onClick={togglePlay}>
+          {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+          {isPlaying ? 'PAUSA' : 'PLAY'}
+        </button>
+        <button className="btn" onClick={reset}>
+          <RotateCcw size={22} /> RESET
+        </button>
+        <button className={`btn btn-toggle ${click ? 'on-click' : 'off'}`} aria-pressed={click}
+                title="Metronomo" onClick={() => setClick((v) => !v)}>
+          {click ? <Volume2 size={20} /> : <VolumeX size={20} />} CLICK
+        </button>
+        <button className={`btn btn-toggle ${chordSound ? 'on-chord' : 'off'}`} aria-pressed={chordSound}
+                title="Suono accordi" onClick={() => setChordSound((v) => !v)}>
+          🎸 ACCORDI
+        </button>
+      </section>
+
+      <section className="card">
+        <div className="label">Legenda</div>
+        <div className="legend-grid">
+          <div><span className="dot dot-active" /><span>Pennata attiva</span></div>
+          <div><span className="dot dot-first" /><span>Primo battere (accento)</span></div>
+          <div><span className="dot dot-past" /><span>Pennata passata</span></div>
+          <div><span aria-hidden="true">⚙️</span><span>Personalizza ritmo e accordi</span></div>
+        </div>
+        <p className="hint" style={{ textAlign: 'center', marginTop: '.75rem' }}>
+          Scorciatoia PC: <strong>barra spaziatrice</strong> = play/pausa
+        </p>
+      </section>
+
+      {countNum > 0 && (
+        <div className="count-overlay">
+          <div className="count-box">
+            <div className="label">Prepàrati</div>
+            <div className="num">{countNum}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
