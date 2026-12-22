@@ -86,3 +86,13 @@ export function getChord(text) {
 
 export const parseChords = (text) => text.trim().split(/[\s|,]+/).filter(Boolean);
 export const chordName = (text, notation) => getChord(text)?.[notation] ?? text;
+
+export const ROOTS = ['DO', 'DO#', 'RE', 'MIb', 'MI', 'FA', 'FA#', 'SOL', 'SOL#', 'LA', 'SIb', 'SI'];
+export const QUALITIES = [
+  ['', 'Maggiore'], ['m', 'Minore'], ['7', '7'], ['m7', 'm7'], ['maj7', 'maj7'], ['sus2', 'sus2'], ['sus4', 'sus4'], ['dim', 'dim'],
+];
+/** Sposta di n semitoni; ciò che non è un accordo noto resta com'è. */
+export function transpose(text, n, notation) {
+  const chord = getChord(text);
+  return chord ? chordName(ROOTS[(chord.root + n + 12) % 12] + chord.quality, notation) : text;
+}

@@ -38,7 +38,7 @@ export function createEngine(getState, onEvent) {
     return string;
   }
 
-  function strum(time, name, dir) {
+  function strum(time, name, dir, out = run) {
     for (const g of ringing) g.gain.setTargetAtTime(0, time, 0.025);
     ringing = [];
     const notes = getChord(name)?.midi.filter((m) => m !== null);
@@ -55,7 +55,7 @@ export function createEngine(getState, onEvent) {
       gain.gain.setValueAtTime(dir === 'U' ? 0.38 : 0.5, t);
       if (dir === 'X') gain.gain.setTargetAtTime(0, t + 0.01, 0.018);
       else ringing.push(gain);
-      src.connect(gain).connect(run);
+      src.connect(gain).connect(out);
       src.start(t);
     });
   }
@@ -75,30 +75,31 @@ export function createEngine(getState, onEvent) {
     // In secondo piano i timer rallentano: si programma con più anticipo.
     const horizon = ctx.currentTime + (document.hidden ? 1.6 : 0.12);
     while (next < horizon) {
-      const { steps, chords, clickOn, guitarOn, ramp } = getState();
+      const { bars, from, to, clickOn, guitarOn, ramp } = getState();
+      if (chord < from || chord >= to) { chord = from; step = 0; }
       const beat = 60 / bpm;
       if (count > 0) {
-        click(next, count === countBeats(steps));
+        click(next, count === countBeats(bars[chord].steps));
         queue.push({ time: next, count });
         count--;
         next += beat;
         continue;
       }
-      if (step >= steps.length) {
+      if (step >= bars[chord].steps.length) {
         step = 0;
         chord++;
-        if (chord >= chords.length) {
-          chord = 0;
+        if (chord >= to) {
+          chord = from;
           if (ramp && bpm < ramp) bpm = Math.min(ramp, bpm + 5);
         }
       }
-      if (chord >= chords.length) chord = 0;
+      const { steps } = bars[chord];
       const unit = 60 / bpm / 4;
       const s = steps[step];
       let pos = 0;
       for (let i = 0; i < step; i++) pos += steps[i].len;
       if (clickOn) for (let u = 0; u < s.len; u++) if ((pos + u) % 4 === 0) click(next + u * unit, pos + u === 0);
-      if (guitarOn && s.dir !== 'R') strum(next, chords[chord], s.dir);
+      if (guitarOn && s.dir !== 'R') strum(next, bars[chord].chord, s.dir);
       queue.push({ time: next, step, chord, bpm });
       next += s.len * unit;
       step++;
@@ -123,12 +124,13 @@ export function createEngine(getState, onEvent) {
     run.connect(master);
     const state = getState();
     bpm = state.bpm;
-    count = countBeats(state.steps);
+    if (chord < state.from || chord >= state.to) chord = state.from;
+    count = countBeats(state.bars[chord].steps);
     step = 0;
     queue = [];
     ringing = [];
     // Prepara prima le corde, così il primo accordo non arriva in ritardo.
-    for (const c of new Set(state.chords)) getChord(c)?.midi.forEach((m) => m !== null && pluck(m));
+    for (const c of new Set(state.bars.map((b) => b.chord))) getChord(c)?.midi.forEach((m) => m !== null && pluck(m));
     next = ctx.currentTime + 0.12;
     schedule();
     timer = setInterval(schedule, 25);
@@ -147,6 +149,7 @@ export function createEngine(getState, onEvent) {
 
   return {
     start, stop,
+    preview: (name) => { open(); strum(ctx.currentTime + 0.03, name, 'D', master); },
     setBpm: (n) => { bpm = n; },
     goTo: (n) => { chord = n; step = 0; },
   };

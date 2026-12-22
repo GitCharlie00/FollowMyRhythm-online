@@ -10,7 +10,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Figtree Varia
 .wrap{max-width:1180px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left))}
 h1,h2,.brand,.chords strong,.count strong{font-family:"Dela Gothic One",system-ui,sans-serif;font-weight:400;line-height:1.1;text-wrap:balance;margin:0}
 h2{font-size:clamp(24px,3.4vw,36px);margin-bottom:24px}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation;border:0;background:none;padding:0;min-height:44px}
 button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:3px solid var(--sky);outline-offset:2px;box-shadow:0 0 0 2px var(--black)}
@@ -59,10 +59,11 @@ h1{font-size:clamp(22px,3.6vw,40px);max-width:20em}
 .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:16px;background:var(--sky);font-weight:700;font-size:18px}
 .count strong{font-size:72px}
 
-.progression{display:flex;gap:6px;overflow-x:auto;padding:4px;margin:-4px;scrollbar-width:thin}
+.progression{position:relative;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:4px;margin:-4px;scrollbar-width:thin}
 .progression button{flex:none;min-width:52px;padding:0 12px;border-radius:8px;font-weight:700;border:1px solid #ffffff80}
 .progression [aria-current=true]{background:#fff;color:var(--black)}
 .progression .bad{text-decoration:line-through}
+.progression span{flex:none;font-size:14px;font-weight:600;padding:0 4px 0 10px}.progression span:first-child{padding-left:0}
 .transport{display:grid;grid-template-columns:auto 1fr;gap:12px 24px;align-items:center}
 .play{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--black);color:#fff;border-radius:12px;font-size:20px;font-weight:800;min-height:60px;width:168px}
 .play svg{fill:currentColor;width:24px;height:24px}
@@ -76,7 +77,7 @@ h1{font-size:clamp(22px,3.6vw,40px);max-width:20em}
 .options input{width:20px;height:20px;accent-color:var(--black)}
 .options select{min-height:40px;border:0;border-radius:8px;padding:0 8px;background:#fff;color:var(--black)}
 
-.rhythms,.build,.how{padding:clamp(40px,6vw,72px) 0}
+.songs,.rhythms,.build,.how{padding:clamp(40px,6vw,72px) 0}
 .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .cards button{display:grid;gap:2px;text-align:left;padding:14px;border:2px solid var(--line);border-radius:12px;align-content:start}
 .cards button>span:last-child{color:var(--soft);font-size:15px}
@@ -88,8 +89,9 @@ h1{font-size:clamp(22px,3.6vw,40px);max-width:20em}
 .build{background:var(--blue)}
 .columns{display:grid;grid-template-columns:1fr 1fr;gap:32px clamp(24px,5vw,64px)}
 .build label,.lead{display:block;font-weight:700;margin:0 0 6px}
-.build input,.build select{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;background:var(--field)}
+.build input,.build select,textarea{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;background:var(--field)}
 .build input{margin-bottom:16px}
+textarea{padding-block:11px!important;resize:vertical;display:block}
 #chords{margin-bottom:6px;font-weight:600}
 .help{margin:0 0 20px;font-size:15px}.error{font-weight:700}
 .chips,.editor{display:flex;flex-wrap:wrap;gap:8px}
@@ -113,9 +115,44 @@ h1{font-size:clamp(22px,3.6vw,40px);max-width:20em}
 .how dt{font-size:20px;font-weight:800;margin-bottom:4px}.how dd{margin:0}
 .how p{margin:0;color:var(--soft)}
 footer{background:var(--red);color:#fff;padding:24px 0 max(24px,env(safe-area-inset-bottom));font-weight:600}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:center;justify-content:space-between}
+footer p{margin:0}
+.donate{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;max-width:560px}
+.donate a{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:8px;background:#fff;color:var(--black);font-weight:800;text-decoration:none}
+.donate small{flex:1 1 220px;font-size:14px;font-weight:500}
 .toast{position:fixed;inset:auto 16px max(16px,env(safe-area-inset-bottom));display:grid;justify-items:center;pointer-events:none;z-index:9}
 .toast p{margin:0;display:flex;align-items:center;gap:16px;min-height:52px;padding:6px 18px;background:#1d1512;color:#fff;border:1px solid #ffffff40;border-radius:10px;pointer-events:auto}
 .toast button{color:var(--sky);font-weight:700}
+
+h3{font-size:18px;font-weight:800;margin:0}
+.saved:not(:has(li,.save)){display:none}
+.songs .saved{margin-top:24px}.songs .saved li{border:1px solid var(--line)}
+.cards .own{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cards button.own>span:last-child{color:inherit}
+.panel{border-top:1px solid var(--ink);padding-top:24px}
+.parts{margin-bottom:24px}.top-fields{margin-bottom:24px;row-gap:0}
+.chips .add{display:flex;align-items:center;gap:6px;border-style:dashed}
+.small{gap:6px;margin-bottom:10px}.small button{padding:0 11px;min-width:44px}
+.picked{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:24px}
+.picked .diagram{width:92px}
+.picked strong{font-size:24px;min-width:3.6em}
+.picked button{display:flex;align-items:center;gap:8px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;font-weight:600;min-height:44px}
+.editor+.chips{margin-bottom:0}.row+.help{margin-top:12px}
+.levels{margin-bottom:16px}
+.levels button,.everywhere{border:1px solid var(--ink);border-radius:8px;padding:0 14px;font-weight:600}
+.levels [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.everywhere{margin-top:16px}
+dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:14px;padding:20px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#1d1512b3}
+dialog header{display:flex;justify-content:space-between;align-items:start;gap:12px}
+dialog h2{margin:6px 0 16px;font-size:26px}
+dialog header button{display:grid;place-items:center;width:44px;flex:none}
+dialog label{display:block;font-weight:700;margin-bottom:6px}
+dialog .file{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;border:1px solid var(--ink);border-radius:8px;padding:0 14px;margin:12px 0;cursor:pointer}
+dialog .file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+dialog .file:focus-within{outline:3px solid var(--sky)}
+dialog p{margin:0 0 10px}dialog ul{margin:0 0 12px;padding:0;list-style:none;overflow-wrap:anywhere}dialog li{padding:4px 0;border-bottom:1px solid var(--line)}
+dialog .save{width:100%}dialog .note{margin:12px 0 0;color:var(--soft);font-size:15px}
 
 @media(max-width:900px){.cards{grid-template-columns:1fr 1fr}.columns,.how dl{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
