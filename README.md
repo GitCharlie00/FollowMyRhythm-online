@@ -1,73 +1,24 @@
-# React + TypeScript + Vite
+# FollowMyRhythm, versione online
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Allena la ritmica della chitarra: ritmi di pennata, accordi con diagramma e metronomo, da telefono o computer.
 
-Currently, two official plugins are available:
+## Comandi
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+    npm install
+    npm run dev      # prova in locale
+    npm test         # accordi, link, ritmi pronti
+    npm run build    # crea dist/
 
-## React Compiler
+## Dove mettere le mani
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- `src/song.js`: ritmi e giri pronti, formato dei link condivisi
+- `src/chords.js`: posizioni degli accordi (suono e diagramma derivano da qui)
+- `src/engine.js`: audio e tempo
+- `src/App.jsx`, `src/index.css`: interfaccia
 
-## Expanding the ESLint configuration
+## Pubblicazione
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+A ogni push su `main`, `.github/workflows/deploy.yml` pubblica su GitHub Pages
+(da attivare in Settings > Pages > Source: GitHub Actions). Il nome della repo è libero.
+Con un dominio proprio, imposta `SITE_URL` (con la barra finale) nel passo di build:
+serve all'anteprima mostrata quando si condivide il link.

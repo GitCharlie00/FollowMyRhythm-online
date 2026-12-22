@@ -1,0 +1,16 @@
+{
+  "name": "FollowMyRhythm",
+  "short_name": "Rhythm",
+  "description": "Impara la ritmica della chitarra, una pennata alla volta.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c4301d",
+  "theme_color": "#c4301d",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
