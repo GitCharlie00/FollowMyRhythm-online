@@ -46,10 +46,6 @@ test('ritmi pronti: battute intere e accordi riconosciuti', () => {
   for (const p of S.PROGRESSIONS) for (const c of parseChords(p.chords)) assert.ok(getChord(c), c);
   assert.deepEqual(S.countLabels(S.RHYTHMS.find((r) => r.name === 'Ballata').steps), ['1', 'e', '3', '4', 'e']);
 });
-test('recupera il brano della vecchia versione', () => {
-  const s = S.fromOldVersion({ title: 'T', chords: 'SOL RE', bpm: 80, pattern: [{ direction: 'GIÙ', duration: 1 }, { direction: 'SU', duration: 0.5 }] });
-  assert.equal(S.stepsCode(s.parts[0].steps), 'D4U2');
-});
 test('i link e i salvataggi della versione precedente si aprono ancora', () => {
   const s = S.songFromHash('#t=Giro+di+DO&c=DO+LAm+FA+SOL&r=D4D4D2U2D2U2&b=80');
   assert.equal(s.title, 'Giro di DO');
@@ -101,4 +97,10 @@ test('importa ChordPro e segnala ciò che non conosce', () => {
   assert.deepEqual(r.parts, [{ name: 'Verse', chords: 'G Bdim Caug' }, { name: 'Ritornello', chords: 'F#m C' }]);
   assert.deepEqual(r.unknown, ['Caug']);
   assert.deepEqual(importSong('Solo parole\nsenza accordi').parts, []);
+});
+test('l’esempio mostrato nella finestra si carica davvero', async () => {
+  const source = await (await import('node:fs/promises')).readFile(new URL('../src/ImportDialog.jsx', import.meta.url), 'utf8');
+  const r = importSong(/EXAMPLE = `([^`]+)`/.exec(source)[1]);
+  assert.equal(r.title, 'La mia canzone');
+  assert.deepEqual(r.parts, [{ name: 'Strofa', chords: 'SOL DO SOL RE7' }, { name: 'Ritornello', chords: 'DO SOL RE7 SOL' }]);
 });

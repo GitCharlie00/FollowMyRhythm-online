@@ -3,14 +3,16 @@ import { Upload, X } from 'lucide-react';
 import { importSong } from './import.js';
 import { cleanSong } from './song.js';
 
-const EXAMPLE = `Strofa
-SOL              DO
-Scrivi gli accordi sopra le parole
-SOL        RE7
-come li trovi di solito
+const EXAMPLE = `La mia canzone
+
+Strofa
+SOL            DO
+Qui ci sono le parole
+SOL          RE7
+e gli accordi stanno sopra
 
 Ritornello
-DO  SOL  RE7  SOL`;
+DO   SOL   RE7   SOL`;
 
 async function readText(file) {
   const bytes = await file.arrayBuffer();
@@ -48,9 +50,22 @@ export default function ImportDialog({ steps, onClose, onImport }) {
         <h2 id="importTitle">Carica la tua canzone</h2>
         <button aria-label="Chiudi" onClick={() => ref.current.close()}><X /></button>
       </header>
-      <label htmlFor="sheet">Incolla il testo con gli accordi</label>
-      <textarea id="sheet" rows={9} value={text} placeholder={EXAMPLE} spellCheck="false" autoCapitalize="off" onChange={(e) => { setText(e.target.value); setError(''); }} />
-      <label className="file"><Upload aria-hidden="true" />Apri un file di testo o ChordPro
+      <p>Copia una canzone con gli accordi da un sito o da un documento e incollala qui. Deve essere scritta così:</p>
+      <div className="example">
+        <pre>{EXAMPLE.split('\n').map((l, i) => <span key={i} className={/^(Strofa|Ritornello)$/.test(l) ? 'name' : /^(SOL|DO)\b/.test(l) ? 'line' : ''}>{l || ' '}{'\n'}</span>)}</pre>
+        <ul>
+          <li><b className="line">Accordi</b> su una riga da soli, sopra le parole</li>
+          <li><b className="name">Nome della parte</b> su una riga da solo, se vuoi dividerla</li>
+          <li>Vanno bene SOL SIm RE7 oppure G Bm D7</li>
+          <li>Le parole sono facoltative: bastano gli accordi</li>
+        </ul>
+      </div>
+      <div className="formhead">
+        <label htmlFor="sheet">La tua canzone</label>
+        <button className="link" onClick={() => { setText(EXAMPLE); setError(''); }}>Prova con l’esempio</button>
+      </div>
+      <textarea id="sheet" rows={7} value={text} placeholder="Incolla qui" spellCheck="false" autoCapitalize="off" onChange={(e) => { setText(e.target.value); setError(''); }} />
+      <label className="file"><Upload aria-hidden="true" />Oppure apri un file .txt o ChordPro
         <input id="sheetFile" type="file" accept=".txt,.cho,.chopro,.chordpro,.crd,.pro,text/plain" onChange={pickFile} />
       </label>
       <div role="status">
@@ -67,7 +82,7 @@ export default function ImportDialog({ steps, onClose, onImport }) {
         )}
       </div>
       <button className="save" disabled={!total} onClick={confirm}>Carica la canzone</button>
-      <p className="note">Tutto resta sul tuo dispositivo. Conserviamo gli accordi, non le parole.</p>
+      <p className="note">Tutto resta sul tuo dispositivo. Conserviamo gli accordi, non le parole. PDF, foto e audio non si possono leggere: dal PDF copia il testo e incollalo.</p>
     </dialog>
   );
 }

@@ -125,12 +125,3 @@ export function songFromHash(hash) {
     parts: p.getAll('c').map((chords, i) => ({ name: names[i], chords, steps: rhythms[i] })),
   });
 }
-
-/** Converte il salvataggio della prima versione di FollowMyRhythm. */
-export function fromOldVersion(old) {
-  if (!Array.isArray(old?.pattern)) return null;
-  return cleanSong({
-    title: old.title, chords: old.chords, bpm: old.bpm,
-    steps: old.pattern.map((s) => ({ dir: s.direction === 'SU' ? 'U' : 'D', len: Math.round(s.duration * 4) })),
-  });
-}

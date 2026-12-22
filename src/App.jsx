@@ -1,12 +1,14 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Minus, Pause, Play, Plus, Share2, Trash2, Upload, Volume2 } from 'lucide-react';
-import { QUALITIES, ROOTS, chordName, getChord, parseChords, transpose } from './chords.js';
+import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, Share2, Trash2, Upload } from 'lucide-react';
+import { chordName, getChord, parseChords, transpose } from './chords.js';
 import { DONATE_URL } from './config.js';
 import { createEngine } from './engine.js';
+import Editor from './Editor.jsx';
+import { Diagram, Stroke } from './Glyphs.jsx';
 import ImportDialog from './ImportDialog.jsx';
 import {
-  BPM_MAX, BPM_MIN, DEFAULT_SONG, DIRS, LENGTHS, LEVELS, MAX_PARTS, MAX_STEPS, PROGRESSIONS, RHYTHMS, SONGS,
-  clampBpm, cleanSong, countLabels, fromOldVersion, songBars, songFromHash, songToHash, stepsCode, totalUnits,
+  BPM_MAX, BPM_MIN, DEFAULT_SONG, DIRS, LEVELS, RHYTHMS, SONGS,
+  clampBpm, cleanSong, countLabels, songBars, songFromHash, songToHash, stepsCode,
 } from './song.js';
 
 const KEY = 'followmyrhythm-online';
@@ -16,55 +18,24 @@ function readJson(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
+// La versione 3.0 recuperava da sola il brano di esempio della prima app: qui lo si scarta.
+const OLD_EXAMPLE = 'SOL SIm DO RE SOL DO SOL RE DO SOL';
+const keep = (song) => (song && !(song.title.startsWith('Alzo gli occhi') && song.parts[0].chords === OLD_EXAMPLE) ? song : null);
+
 function boot() {
   const stored = readJson(KEY);
-  const old = stored ? null : fromOldVersion(readJson('followmyrhythm'));
-  const mine = cleanSong(stored?.song);
+  const mine = keep(cleanSong(stored?.song));
   const linked = songFromHash(location.hash);
-  const list = Array.isArray(stored?.saved) ? stored.saved.map(cleanSong).filter(Boolean) : [];
+  const list = Array.isArray(stored?.saved) ? stored.saved.map(cleanSong).filter(keep) : [];
   return {
-    song: linked || mine || old || cleanSong(DEFAULT_SONG),
-    saved: old ? [old] : list,
+    song: linked || mine || cleanSong(DEFAULT_SONG),
+    saved: list,
     notation: stored?.notation === 'en' ? 'en' : 'it',
     clickOn: stored?.clickOn !== false,
     guitarOn: stored?.guitarOn !== false,
     replaced: linked && mine ? mine : null,
     linked: Boolean(linked),
   };
-}
-
-function Stroke({ dir }) {
-  const path = {
-    D: 'M12 3v17M5 13l7 7 7-7',
-    U: 'M12 21V4M5 11l7-7 7 7',
-    X: 'M6 6l12 12M18 6L6 18',
-    R: 'M9 12h6',
-  }[dir];
-  return <svg className="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
-}
-
-function Diagram({ name }) {
-  const chord = getChord(name);
-  if (!chord) return null;
-  const pressed = chord.frets.filter((f) => f > 0);
-  const base = Math.max(...pressed) <= 4 ? 1 : Math.min(...pressed);
-  const X = (i) => 16 + i * 12;
-  return (
-    <svg className="diagram" viewBox="2 0 96 84" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((r) => (
-        <path key={r} d={`M16 ${16 + r * 16}H76`} strokeWidth={r === 0 && base === 1 ? 4 : 1.2} />
-      ))}
-      {chord.frets.map((f, i) => (
-        <g key={i}>
-          <path d={`M${X(i)} 16V80`} strokeWidth="1.2" />
-          {f === null && <path d={`M${X(i) - 3} 5l6 6m0-6l-6 6`} strokeWidth="1.6" />}
-          {f === 0 && <circle cx={X(i)} cy="8" r="3" fill="none" strokeWidth="1.6" />}
-          {f > 0 && <circle cx={X(i)} cy={24 + (f - base) * 16} r="5" stroke="none" fill="currentColor" />}
-        </g>
-      ))}
-      {base > 1 && <text x="84" y="29">{base}</text>}
-    </svg>
-  );
 }
 
 function MiniRhythm({ steps }) {
@@ -87,11 +58,9 @@ export default function App() {
   const [ramp, setRamp] = useState(0); // velocità di arrivo; 0 = spento
   const [playing, setPlaying] = useState(false);
   const [live, setLive] = useState(REST);
-  const [selected, setSelected] = useState(0);
   const [partIndex, setPartIndex] = useState(0);
   const [loopPart, setLoopPart] = useState(false);
   const [level, setLevel] = useState('');
-  const [pick, setPick] = useState({ root: 'DO', quality: '' });
   const [importing, setImporting] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
   const [toast, setToast] = useState(() => (first.linked
@@ -101,9 +70,6 @@ export default function App() {
   const cur = Math.min(partIndex, song.parts.length - 1);
   const part = song.parts[cur];
   const { steps } = part;
-  const unknown = [...new Set(parseChords(part.chords).filter((c) => !getChord(c)))];
-  const editLabels = countLabels(steps);
-  const picked = pick.root + pick.quality;
 
   const bars = songBars(song);
   const firstOf = (i) => song.parts.slice(0, i).reduce((n, p) => n + parseChords(p.chords).length, 0);
@@ -115,8 +81,6 @@ export default function App() {
   const after = now + 1 >= to || now + 1 < from ? from : now + 1;
   const laneSteps = playing ? bars[now].steps : steps;
   const labels = countLabels(laneSteps);
-  const sel = Math.min(selected, steps.length - 1);
-  const beats = totalUnits(steps) / 4;
 
   /* ---------- motore ---------- */
   const stateRef = useRef(null);
@@ -183,19 +147,17 @@ export default function App() {
   const patchPart = (change) => patch({ parts: song.parts.map((p, i) => (i === cur ? { ...p, ...change } : p)) });
   const selectPart = (i) => {
     setPartIndex(i);
-    setSelected(0);
     if (!playing || loopPart) goTo(Math.min(firstOf(i), bars.length - 1));
   };
   const offerUndo = (text) => setToast({ text, restore: song });
-  const setChords = (chords) => {
+  const setChords = (chords, at = 0) => {
     patchPart({ chords });
-    goTo(firstOf(cur));
+    if (!playing) goTo(firstOf(cur) + at);
   };
   const setParts = (parts, index) => {
     if (playing) stop();
     patch({ parts });
     setPartIndex(index);
-    setSelected(0);
     const start = parts.slice(0, index).reduce((n, p) => n + parseChords(p.chords).length, 0);
     goTo(start);
   };
@@ -215,14 +177,8 @@ export default function App() {
   const shiftKey = (n) => patch({
     parts: song.parts.map((p) => ({ ...p, chords: parseChords(p.chords).map((c) => transpose(c, n, notation)).join(' ') })),
   });
-  const choose = (change) => {
-    const next = { ...pick, ...change };
-    setPick(next);
-    if (!playing) engineRef.current.preview(next.root + next.quality);
-  };
   const applyRhythm = (r) => {
     offerUndo(`${part.name}: ${r.name}.`);
-    setSelected(0);
     patchPart({ steps: r.steps });
     // Con più parti la velocità è della canzone, non del ritmo.
     if (song.parts.length === 1) changeBpm(r.bpm);
@@ -241,7 +197,6 @@ export default function App() {
     stop();
     setToast({ text, restore: stateRef.current.song });
     setSong(next);
-    setSelected(0);
     setPartIndex(0);
     engineRef.current.goTo(0);
     setLive(REST);
@@ -268,7 +223,7 @@ export default function App() {
 
   const undo = () => {
     if (toast.restoreSaved) setSaved(toast.restoreSaved);
-    if (toast.restore) { stop(); setSong(toast.restore); setPartIndex(0); setSelected(0); goTo(0); }
+    if (toast.restore) { stop(); setSong(toast.restore); setPartIndex(0); goTo(0); }
     setToast(null);
   };
 
@@ -279,6 +234,17 @@ export default function App() {
     const chip = row.querySelector('[aria-current=true]');
     if (chip) row.scrollTo({ left: chip.offsetLeft - row.clientWidth / 3 });
   }, [now]);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const row = progressionRef.current;
+    const measure = () => setOverflow(row.scrollWidth > row.parentElement.clientWidth + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row.parentElement);
+    return () => observer.disconnect();
+  }, [song.parts, notation]);
+  const slide = (way) => progressionRef.current.scrollBy({ left: way * progressionRef.current.clientWidth * 0.7, behavior: 'smooth' });
+  const rhythmsRef = useRef(null);
 
   const taps = useRef([]);
   const tap = (e) => {
@@ -287,16 +253,6 @@ export default function App() {
     taps.current = [...taps.current, t].slice(-5);
     const n = taps.current.length;
     if (n > 1) changeBpm(60000 * (n - 1) / (t - taps.current[0]));
-  };
-
-  const editStep = (change) => patchPart({ steps: steps.map((s, i) => (i === sel ? { ...s, ...change } : s)) });
-  const addStep = () => {
-    patchPart({ steps: [...steps, { dir: steps.at(-1).dir === 'D' ? 'U' : 'D', len: 2 }] });
-    setSelected(steps.length);
-  };
-  const removeStep = () => {
-    patchPart({ steps: steps.filter((_, i) => i !== sel) });
-    setSelected(Math.max(0, sel - 1));
   };
 
   const save = () => {
@@ -375,14 +331,18 @@ export default function App() {
               {live.count > 0 && <div className="count"><strong>{live.count}</strong><span>Preparati</span></div>}
             </div>
 
-            <div className="progression" ref={progressionRef} aria-label="Successione degli accordi">
-              {bars.map((b, i) => (
-                <Fragment key={i}>
-                  {song.parts.length > 1 && b.part !== bars[i - 1]?.part && <span>{song.parts[b.part].name}</span>}
-                  <button className={getChord(b.chord) ? '' : 'bad'} aria-current={i === now}
-                    onClick={() => { setPartIndex(b.part); setSelected(0); goTo(i); }}>{show(b.chord)}</button>
-                </Fragment>
-              ))}
+            <div className="track">
+              {overflow && <button aria-label="Accordi precedenti" onClick={() => slide(-1)}><ChevronLeft /></button>}
+              <div className="progression" ref={progressionRef} aria-label="Successione degli accordi">
+                {bars.map((b, i) => (
+                  <Fragment key={i}>
+                    {song.parts.length > 1 && b.part !== bars[i - 1]?.part && <span>{song.parts[b.part].name}</span>}
+                    <button className={getChord(b.chord) ? '' : 'bad'} aria-current={i === now}
+                      onClick={() => { setPartIndex(b.part); goTo(i); }}>{show(b.chord)}</button>
+                  </Fragment>
+                ))}
+              </div>
+              {overflow && <button aria-label="Accordi successivi" onClick={() => slide(1)}><ChevronRight /></button>}
             </div>
 
             <div className="transport">
@@ -442,116 +402,15 @@ export default function App() {
           </div>
         </section>
 
-        <section className="build">
-          <div className="wrap">
-            <h2>Componi e modifica</h2>
-            <div className="columns top-fields">
-              <div>
-                <label htmlFor="title">Titolo</label>
-                <input id="title" value={song.title} maxLength={80} autoComplete="off" onChange={(e) => patch({ title: e.target.value })} />
-              </div>
-              <div>
-                <p className="lead">Cambia tonalità a tutta la canzone</p>
-                <div className="chips">
-                  <button onClick={() => shiftKey(-1)}>Mezzo tono giù</button>
-                  <button onClick={() => shiftKey(1)}>Mezzo tono su</button>
-                </div>
-              </div>
-            </div>
+        <Editor
+          key={`${cur}/${song.parts.length}`} song={song} cur={cur} notation={notation} playing={playing}
+          onPart={patchPart} onChords={setChords} onSelectPart={selectPart} onAddPart={addPart} onMovePart={movePart} onRemovePart={removePart}
+          onTitle={(title) => patch({ title })} onShiftKey={shiftKey} onSave={save} onUndoable={offerUndo}
+          onPreview={(name) => { if (!playing) engineRef.current.preview(name); }}
+          onRhythms={() => rhythmsRef.current.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+        />
 
-            <p className="lead">Parti: ognuna ha i suoi accordi e il suo ritmo</p>
-            <div className="chips parts" role="group" aria-label="Parti della canzone">
-              {song.parts.map((p, i) => (
-                <button key={i} aria-pressed={i === cur} onClick={() => selectPart(i)}>{p.name || `Parte ${i + 1}`}</button>
-              ))}
-              <button className="add" disabled={song.parts.length >= MAX_PARTS} onClick={addPart}><Plus aria-hidden="true" />Aggiungi una parte</button>
-            </div>
-
-            <div className="columns panel">
-              <div>
-                <label htmlFor="partName">Nome della parte</label>
-                <input id="partName" value={part.name} maxLength={30} autoComplete="off" onChange={(e) => patchPart({ name: e.target.value })} />
-                <label htmlFor="chords">Accordi, separati da uno spazio</label>
-                <textarea id="chords" rows={2} value={part.chords} maxLength={600} autoComplete="off" autoCapitalize="off" spellCheck="false"
-                  aria-describedby="chordsHelp" onChange={(e) => setChords(e.target.value.replace(/\n/g, ' '))} />
-                <p id="chordsHelp" className={unknown.length ? 'help error' : 'help'}>
-                  {unknown.length
-                    ? `Non riconosco ${unknown.join(', ')}. Prova con forme come SOL, SIm, RE7, FA#m7, LAsus4.`
-                    : 'Ogni accordo dura un giro di ritmo. Per tenerlo due giri, scrivilo due volte.'}
-                </p>
-
-                <p className="lead">Costruisci un accordo</p>
-                <div className="chips small" role="group" aria-label="Nota">
-                  {ROOTS.map((r) => <button key={r} aria-pressed={pick.root === r} onClick={() => choose({ root: r })}>{show(r)}</button>)}
-                </div>
-                <div className="chips small" role="group" aria-label="Tipo di accordo">
-                  {QUALITIES.map(([q, name]) => <button key={q} aria-pressed={pick.quality === q} onClick={() => choose({ quality: q })}>{name}</button>)}
-                </div>
-                <div className="picked">
-                  <Diagram name={picked} />
-                  <strong>{show(picked)}</strong>
-                  <button onClick={() => engineRef.current.preview(picked)}><Volume2 aria-hidden="true" />Ascolta</button>
-                  <button className="save" onClick={() => setChords(`${part.chords.trim()} ${show(picked)}`.trim())}><Plus aria-hidden="true" />Aggiungi</button>
-                  <button disabled={!part.chords.trim()} onClick={() => setChords(part.chords.trim().split(/\s+/).slice(0, -1).join(' '))}>Togli l’ultimo</button>
-                </div>
-
-                <p className="lead">Oppure parti da un giro pronto</p>
-                <div className="chips">
-                  {PROGRESSIONS.map((p) => (
-                    <button key={p.name} onClick={() => {
-                      offerUndo(`${part.name}: ${p.name}.`);
-                      setChords(p.chords.split(' ').map(show).join(' '));
-                    }}>{p.name}</button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="lead">Ritocca il ritmo: tocca una pennata per cambiarla</p>
-                <div className="editor">
-                  {steps.map((s, i) => (
-                    <button key={i} aria-pressed={i === sel} aria-label={`Pennata ${i + 1}: ${DIRS[s.dir]}`} onClick={() => setSelected(i)}>
-                      <Stroke dir={s.dir} /><small>{editLabels[i] || '·'}</small>
-                    </button>
-                  ))}
-                  <button className="add" aria-label="Aggiungi una pennata" disabled={steps.length >= MAX_STEPS} onClick={addStep}><Plus /></button>
-                </div>
-                <div className="chips" role="group" aria-label={`Tipo della pennata ${sel + 1}`}>
-                  {Object.entries(DIRS).map(([d, name]) => (
-                    <button key={d} aria-pressed={steps[sel].dir === d} onClick={() => editStep({ dir: d })}>{name}</button>
-                  ))}
-                </div>
-                <div className="row">
-                  <select id="len" aria-label={`Durata della pennata ${sel + 1}`} value={steps[sel].len} onChange={(e) => editStep({ len: +e.target.value })}>
-                    {LENGTHS.map(([n, name]) => <option key={n} value={n}>{name}</option>)}
-                    {!LENGTHS.some(([n]) => n === steps[sel].len) && <option value={steps[sel].len}>{steps[sel].len}/16</option>}
-                  </select>
-                  <button disabled={steps.length < 2} onClick={removeStep}><Trash2 aria-hidden="true" />Togli</button>
-                  <span>Il giro dura {beats.toLocaleString('it')} {beats === 1 ? 'tempo' : 'tempi'}</span>
-                </div>
-                <p className="help">I ritmi pronti sono qui sotto.</p>
-
-                {song.parts.length > 1 && (
-                  <>
-                    <p className="lead">Questa parte</p>
-                    <div className="row">
-                      <button disabled={cur === 0} onClick={() => movePart(-1)}>Sposta prima</button>
-                      <button disabled={cur === song.parts.length - 1} onClick={() => movePart(1)}>Sposta dopo</button>
-                      <button onClick={removePart}><Trash2 aria-hidden="true" />Elimina</button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="saved">
-              <button className="save" onClick={save}>Salva la canzone</button>
-              <p>Resta su questo dispositivo. Per averla altrove, usa Condividi.</p>
-            </div>
-          </div>
-        </section>
-
-        <section className="rhythms">
+        <section className="rhythms" ref={rhythmsRef}>
           <div className="wrap">
             <h2>Scegli un ritmo{song.parts.length > 1 && ` per “${part.name}”`}</h2>
             <div className="chips levels" role="group" aria-label="Difficoltà">
