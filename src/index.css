@@ -19,10 +19,11 @@ svg{width:20px;height:20px;flex:none}
 
 .top{display:flex;align-items:center;gap:12px;background:var(--red);color:#fff;padding:8px max(16px,calc((100vw - 1148px)/2))}
 .brand{color:inherit;text-decoration:none;font-size:clamp(14px,4vw,19px);margin-right:auto}
+.options .notation{margin-left:auto}
 .notation{display:flex;border:1px solid #ffffff80;border-radius:8px;overflow:hidden}
 .notation button{padding:0 10px;font-size:13px;font-weight:600;white-space:nowrap}
 .notation [aria-pressed=true]{background:#fff;color:var(--black)}
-.share{display:flex;align-items:center;gap:8px;font-weight:700;padding:0 8px}
+.share,.coffee,.langs summary{display:flex;align-items:center;gap:8px;font-weight:700;padding:0 8px}
 
 .stage{background:var(--red);color:#fff;padding:12px 0 32px}
 .stage .wrap{display:grid;gap:18px}
@@ -50,7 +51,7 @@ h1{font-size:clamp(22px,3.6vw,40px);max-width:20em}
 .ring i{animation:ring .35s ease-out}
 .ring i:nth-child(even){animation-direction:reverse}
 @keyframes ring{0%,40%,80%{transform:translateY(2px)}20%,60%{transform:translateY(-2px)}to{transform:none}}
-.step{position:relative;flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 0 6px;border-left:1px solid #1d151222}
+.step{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 0 6px;border-left:1px solid #1d151222}
 .step:first-of-type{border-left:0}
 .step .stroke{width:min(100%,64px);height:auto;flex:1 1 0}
 .step b{height:26px;font-size:16px}
@@ -86,7 +87,7 @@ h1{font-size:clamp(22px,3.6vw,40px);max-width:20em}
 .cards strong{font-size:18px}
 .cards [aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .mini{display:flex;height:40px;align-items:center;margin-bottom:6px}
-.mini span{flex:1 1 0;display:grid;justify-items:start}
+.mini span{display:grid;justify-items:start}
 .mini .stroke{width:100%;max-width:24px;height:24px}
 .build{background:var(--blue)}
 textarea{width:100%;padding:11px 14px;border:1px solid var(--ink);border-radius:8px;background:var(--field);resize:vertical;display:block}
@@ -116,7 +117,7 @@ textarea{width:100%;padding:11px 14px;border:1px solid var(--ink);border-radius:
 .modes{display:flex;background:color-mix(in srgb,var(--blue) 45%,var(--field));border-radius:10px;padding:3px}
 .modes button{padding:0 14px;border-radius:8px;font-weight:600;white-space:nowrap}
 .modes [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.link{font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px;text-decoration-color:var(--red)}
+.link{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px;text-decoration-color:var(--red)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
 .tiles button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:132px;border-radius:12px;padding:10px 6px;background:color-mix(in srgb,var(--blue) 40%,var(--field))}
 .tiles strong{font-family:"Dela Gothic One",system-ui,sans-serif;font-weight:400;font-size:18px}
@@ -155,12 +156,9 @@ textarea{width:100%;padding:11px 14px;border:1px solid var(--ink);border-radius:
 footer{background:var(--red);color:#fff;padding:24px 0 max(24px,env(safe-area-inset-bottom));font-weight:600}
 footer .wrap{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:center;justify-content:space-between}
 footer p{margin:0}
-.donate{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;max-width:560px}
-.donate a{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:8px;background:#fff;color:var(--black);font-weight:800;text-decoration:none}
-.donate small{flex:1 1 220px;font-size:14px;font-weight:500}
 .toast{position:fixed;inset:auto 16px max(16px,env(safe-area-inset-bottom));display:grid;justify-items:center;pointer-events:none;z-index:9}
 .toast p{margin:0;display:flex;align-items:center;gap:16px;min-height:52px;padding:6px 18px;background:#1d1512;color:#fff;border:1px solid #ffffff40;border-radius:10px;pointer-events:auto}
-.toast button{color:var(--sky);font-weight:700}
+.toast button,.toast a{color:var(--sky);font-weight:700}
 
 h3{font-size:18px;font-weight:800;margin:0}
 .saved:not(:has(li,.save)){display:none}
@@ -189,11 +187,67 @@ dialog p{max-width:none}
 .formhead{display:flex;justify-content:space-between;align-items:center;gap:12px}.formhead label{margin:0}
 dialog .save{width:100%}dialog .note{margin:12px 0 0;color:var(--soft);font-size:15px}
 
-@media(max-width:900px){.cards{grid-template-columns:1fr 1fr}.how dl{grid-template-columns:minmax(0,1fr)}}
+/* Durata di una pennata in sedicesimi. Classi e non stili in linea, che la protezione del sito blocca. */
+.step,.mini>span{flex:var(--len,1) 1 0}
+.len2{--len:2}.len3{--len:3}.len4{--len:4}.len5{--len:5}.len6{--len:6}.len7{--len:7}.len8{--len:8}
+
+.langs{position:relative}
+.langs summary{min-height:44px;cursor:pointer;list-style:none;white-space:nowrap}.langs summary::-webkit-details-marker{display:none}
+.langs ul{position:absolute;z-index:8;right:0;top:100%;margin:4px 0 0;padding:6px;list-style:none;background:#fff;color:var(--black);border-radius:12px;min-width:160px;box-shadow:0 8px 24px #0004}
+.langs a{display:block;padding:10px 12px;border-radius:8px;color:inherit;text-decoration:none;font-weight:600}
+.langs a:hover,.langs [aria-current]{background:var(--sky)}
+.offerlang{margin:0;display:flex;justify-content:center;align-items:center;gap:8px;background:var(--sky);color:var(--black);font-weight:700;padding:0 16px}
+.offerlang a{color:inherit;text-underline-offset:4px;padding:10px 0}.offerlang button{display:grid;place-items:center;width:44px}
+
+.cup{width:26px;height:26px;overflow:visible}
+.cup path{fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.cup .body{fill:currentColor}.cup .steam path{stroke-width:3}
+.coffee{color:var(--black);background:#fff;border-radius:8px;min-height:44px;padding:0 14px 0 10px;text-decoration:none;white-space:nowrap}
+.coffee .cup .body,.coffee .cup .handle{color:var(--red)}
+a:hover>.cup .steam path{animation:pluck .5s ease-out}
+a:hover>.cup .steam path:nth-child(2){animation-delay:.08s}a:hover>.cup .steam path:nth-child(3){animation-delay:.16s}
+@keyframes pluck{0%,40%,80%{transform:translateX(1.6px)}20%,60%{transform:translateX(-1.6px)}to{transform:none}}
+.support{background:var(--sky);color:var(--black);padding:clamp(40px,6vw,72px) 0}
+.support .wrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px 56px;align-items:center}
+.support h2{margin-bottom:10px}.support p{margin:0;font-size:18px;max-width:34em}
+.support small{display:block;margin-top:12px;font-size:15px}
+.bigcoffee{display:flex;align-items:center;justify-content:center;gap:16px;min-height:84px;padding:12px 24px;border-radius:14px;background:var(--red);color:#fff;font:400 clamp(18px,2.2vw,24px)/1.15 "Dela Gothic One",system-ui,sans-serif;text-decoration:none}
+.bigcoffee .cup{width:46px;height:46px}
+.bigcoffee:hover{background:var(--black)}
+footer nav{display:flex;flex-wrap:wrap;gap:4px 24px}
+footer nav a{color:inherit;display:inline-block;padding:8px 0;text-underline-offset:4px}
+footer ul{display:flex;flex-wrap:wrap;gap:0 18px;list-style:none;margin:0;padding:0}
+footer [aria-current]{font-weight:800;text-decoration:none}
+
+.guide .stage p{margin:0;font-size:18px;max-width:42em}
+.cta{justify-self:start;display:inline-flex;align-items:center;min-height:52px;padding:0 22px;border-radius:12px;background:var(--black);color:#fff;font-weight:800;text-decoration:none}
+.guide>.wrap{margin-top:clamp(36px,5vw,60px)}
+.guide>.reading{margin-block:clamp(36px,5vw,60px)}
+.reading>p,.reading div{max-width:44em}.reading h2{margin-bottom:12px}.reading p{margin:0 0 20px}
+.patterns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 32px}
+.patterns p{margin:0 0 10px;color:var(--soft)}
+.patterns .lane{height:124px;border:2px solid var(--line);margin-bottom:6px}
+.patterns .link,.loops .link{display:inline-block;padding:10px 0;color:inherit}
+.jump{display:flex;flex-wrap:wrap;gap:8px}
+.jump a{min-width:52px;text-align:center;padding:10px;border:1px solid var(--ink);border-radius:8px;color:inherit;font-weight:700;text-decoration:none}
+.jump a:hover{background:var(--ink);color:var(--bg)}
+.chart{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+.chart figure{margin:0;display:grid;justify-items:center;gap:6px;padding:12px 4px;border-radius:12px;background:color-mix(in srgb,var(--blue) 40%,var(--field))}
+.chart figcaption{font-weight:800;text-align:center}.chart figcaption span{display:block;font-weight:500}
+.chart .diagram{width:86px}.chart code{font:14px ui-monospace,Consolas,monospace}
+.loops{list-style:none;padding:0;margin:16px 0 0}
+.loops li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:4px 20px;align-items:center;border-top:1px solid var(--line)}
+.guide .support{margin-top:clamp(40px,6vw,72px)}
+
+@media(max-width:900px){.chart{grid-template-columns:repeat(4,minmax(0,1fr))}.cards{grid-template-columns:1fr 1fr}.how dl{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
   .example{grid-template-columns:minmax(0,1fr)}
-  .share span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .share{padding:0 12px}
+  .share span,.coffee span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .share{padding:0 12px}.coffee{padding:0 9px}.top{gap:4px}
+  .options .notation{margin-left:0}
+  .support .wrap,.patterns{grid-template-columns:minmax(0,1fr)}
+  .loops li{grid-template-columns:minmax(0,1fr) auto;padding:8px 0}.loops span{grid-row:2}.loops .link{grid-row:1/3;grid-column:2}
+  .toast p{flex-wrap:wrap;gap:2px 16px}
   .stage .wrap{gap:12px}
   .intro p{font-size:16px}
   .transport{grid-template-columns:minmax(0,1fr)}
@@ -209,6 +263,6 @@ dialog .save{width:100%}dialog .note{margin:12px 0 0;color:var(--soft);font-size
   .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tiles button{min-height:118px}.tiles .diagram{width:76px}
   .ready{grid-template-columns:repeat(2,minmax(0,1fr))}
   .songhead .save{flex:1}
-  .modes{width:100%}.modes button{flex:1;padding:0 6px}
+  .modes{width:100%}.modes button{flex:1 0 auto;padding:0 6px;font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}

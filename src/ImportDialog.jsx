@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Upload, X } from 'lucide-react';
+import { getChord, parseChords } from './chords.js';
+import { L } from './i18n/index.js';
 import { importSong } from './import.js';
 import { cleanSong } from './song.js';
 
-const EXAMPLE = `La mia canzone
-
-Strofa
-SOL            DO
-Qui ci sono le parole
-SOL          RE7
-e gli accordi stanno sopra
-
-Ritornello
-DO   SOL   RE7   SOL`;
+/** Colora l'esempio con le stesse regole di lettura: nomi delle parti e righe di accordi. */
+const lineKind = (line) => {
+  if (line === L.imp.verse || line === L.imp.chorus) return 'name';
+  return line && parseChords(line).every(getChord) ? 'line' : '';
+};
 
 async function readText(file) {
   const bytes = await file.arrayBuffer();
@@ -20,6 +17,7 @@ async function readText(file) {
 }
 
 export default function ImportDialog({ steps, onClose, onImport }) {
+  const T = L.imp;
   const ref = useRef(null);
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
@@ -33,56 +31,53 @@ export default function ImportDialog({ steps, onClose, onImport }) {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 200_000) { setError('Il file è troppo grande. Serve un file di solo testo, non un PDF o un audio.'); return; }
+    if (file.size > 200_000) { setError(T.tooBig); return; }
     const content = await readText(file);
-    if (content.includes('\0') || content.startsWith('%PDF')) { setError('Questo file non è di solo testo. Apri il documento, copia tutto e incollalo qui.'); return; }
+    if (content.includes('\0') || content.startsWith('%PDF')) { setError(T.notText); return; }
     setError('');
     setFileName(file.name.replace(/\.[^.]+$/, ''));
     setText(content);
   };
   const confirm = () => onImport(cleanSong({
-    title: found.title || 'La mia canzone', bpm: 80, parts: found.parts.map((p) => ({ ...p, steps })),
+    title: found.title || T.mySong, bpm: 80, parts: found.parts.map((p) => ({ ...p, steps })),
   }));
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="importTitle">
       <header>
-        <h2 id="importTitle">Carica la tua canzone</h2>
-        <button aria-label="Chiudi" onClick={() => ref.current.close()}><X /></button>
+        <h2 id="importTitle">{T.title}</h2>
+        <button aria-label={T.close} onClick={() => ref.current.close()}><X /></button>
       </header>
-      <p>Copia una canzone con gli accordi da un sito o da un documento e incollala qui. Deve essere scritta così:</p>
+      <p>{T.intro}</p>
       <div className="example">
-        <pre>{EXAMPLE.split('\n').map((l, i) => <span key={i} className={/^(Strofa|Ritornello)$/.test(l) ? 'name' : /^(SOL|DO)\b/.test(l) ? 'line' : ''}>{l || ' '}{'\n'}</span>)}</pre>
+        <pre>{T.example.split('\n').map((l, i) => <span key={i} className={lineKind(l)}>{l || ' '}{'\n'}</span>)}</pre>
         <ul>
-          <li><b className="line">Accordi</b> su una riga da soli, sopra le parole</li>
-          <li><b className="name">Nome della parte</b> su una riga da solo, se vuoi dividerla</li>
-          <li>Vanno bene SOL SIm RE7 oppure G Bm D7</li>
-          <li>Le parole sono facoltative: bastano gli accordi</li>
+          {T.rules.map(([key, text], i) => <li key={text}>{key && <b className={i ? 'name' : 'line'}>{key}</b>}{text}</li>)}
         </ul>
       </div>
       <div className="formhead">
-        <label htmlFor="sheet">La tua canzone</label>
-        <button className="link" onClick={() => { setText(EXAMPLE); setError(''); }}>Prova con l’esempio</button>
+        <label htmlFor="sheet">{T.yours}</label>
+        <button className="link" onClick={() => { setText(T.example); setError(''); }}>{T.tryIt}</button>
       </div>
-      <textarea id="sheet" rows={7} value={text} placeholder="Incolla qui" spellCheck="false" autoCapitalize="off" onChange={(e) => { setText(e.target.value); setError(''); }} />
-      <label className="file"><Upload aria-hidden="true" />Oppure apri un file .txt o ChordPro
+      <textarea id="sheet" rows={7} value={text} placeholder={T.paste} spellCheck="false" autoCapitalize="off" onChange={(e) => { setText(e.target.value); setError(''); }} />
+      <label className="file"><Upload aria-hidden="true" />{T.file}
         <input id="sheetFile" type="file" accept=".txt,.cho,.chopro,.chordpro,.crd,.pro,text/plain" onChange={pickFile} />
       </label>
       <div role="status">
         {error && <p className="error">{error}</p>}
-        {found && !total && <p className="error">Non trovo accordi. Scrivili su una riga a parte sopra le parole, oppure così: [SOL]parola.</p>}
+        {found && !total && <p className="error">{T.none}</p>}
         {total > 0 && (
           <>
-            <p><b>{total === 1 ? '1 accordo' : `${total} accordi`} in {found.parts.length === 1 ? '1 parte' : `${found.parts.length} parti`}</b></p>
+            <p><b>{T.found(total, found.parts.length)}</b></p>
             <ul>{found.parts.map((p, i) => <li key={i}><b>{p.name}</b> {p.chords}</li>)}</ul>
-            {found.simplified.length > 0 && <p>Semplificati: {found.simplified.join(', ')}.</p>}
-            {found.unknown.length > 0 && <p className="error">Non so suonare {found.unknown.join(', ')}: potrai sostituirli dopo.</p>}
-            {found.cut && <p className="error">La canzone è molto lunga: ne carico solo una parte.</p>}
+            {found.simplified.length > 0 && <p>{T.simplified}: {found.simplified.join(', ')}.</p>}
+            {found.unknown.length > 0 && <p className="error">{T.unknown(found.unknown.join(', '))}</p>}
+            {found.cut && <p className="error">{T.cut}</p>}
           </>
         )}
       </div>
-      <button className="save" disabled={!total} onClick={confirm}>Carica la canzone</button>
-      <p className="note">Tutto resta sul tuo dispositivo. Conserviamo gli accordi, non le parole. PDF, foto e audio non si possono leggere: dal PDF copia il testo e incollalo.</p>
+      <button className="save" disabled={!total} onClick={confirm}>{T.load}</button>
+      <p className="note">{T.note}</p>
     </dialog>
   );
 }

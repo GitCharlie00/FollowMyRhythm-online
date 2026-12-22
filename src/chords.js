@@ -1,6 +1,8 @@
 // Accordi ricavati dalle posizioni sulla tastiera: suono e diagramma non possono divergere.
 const OPEN_MIDI = [40, 45, 50, 55, 59, 64]; // MI LA RE SOL SI MI
 const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/** "Ré" e "Fá" senza accento. */
+export const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const IT_TO_EN = { DO: 'C', RE: 'D', MI: 'E', FA: 'F', SOL: 'G', LA: 'A', SI: 'B' };
 const EN_TO_IT = Object.fromEntries(Object.entries(IT_TO_EN).map(([it, en]) => [en, it]));
 
@@ -40,11 +42,13 @@ const A_FORM = {
   sus2: [x, 0, 2, 2, 0, 0], dim: [x, 0, 1, 2, 1, x],
 };
 
-function parse(text) {
+function parse(raw) {
+  const text = plain(raw);
   const it = /^(DO|RE|MI|FA|SOL|LA|SI)(#|b)?(.*)$/i.exec(text);
-  const m = it || /^([A-G])(#|b)?(.*)$/i.exec(text);
+  const m = it || /^([A-H])(#|b)?(.*)$/i.exec(text);
   if (!m || !Object.hasOwn(QUALITY, m[3])) return null;
-  const letter = it ? IT_TO_EN[m[1].toUpperCase()] : m[1].toUpperCase();
+  // H è il si naturale nella notazione tedesca.
+  const letter = it ? IT_TO_EN[m[1].toUpperCase()] : m[1].toUpperCase().replace('H', 'B');
   return { letter, accidental: (m[2] || '').toLowerCase(), quality: QUALITY[m[3]] };
 }
 
@@ -88,9 +92,7 @@ export const parseChords = (text) => text.trim().split(/[\s|,]+/).filter(Boolean
 export const chordName = (text, notation) => getChord(text)?.[notation] ?? text;
 
 export const ROOTS = ['DO', 'DO#', 'RE', 'MIb', 'MI', 'FA', 'FA#', 'SOL', 'SOL#', 'LA', 'SIb', 'SI'];
-export const QUALITIES = [
-  ['', 'Maggiore'], ['m', 'Minore'], ['7', '7'], ['m7', 'm7'], ['maj7', 'maj7'], ['sus2', 'sus2'], ['sus4', 'sus4'], ['dim', 'dim'],
-];
+export const QUALITIES = ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'dim'];
 /** Sposta di n semitoni; ciò che non è un accordo noto resta com'è. */
 export function transpose(text, n, notation) {
   const chord = getChord(text);

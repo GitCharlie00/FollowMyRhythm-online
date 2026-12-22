@@ -4,6 +4,7 @@ import { getChord, INTERVALS, chordName, parseChords } from '../src/chords.js';
 import * as S from '../src/song.js';
 import { transpose } from '../src/chords.js';
 import { importSong } from '../src/import.js';
+import { L, LANGS, href, pagePath, setLang } from '../src/i18n/index.js';
 
 const ROOTS = ['DO', 'DO#', 'REb', 'RE', 'RE#', 'MIb', 'MI', 'FA', 'FA#', 'SOLb', 'SOL', 'SOL#', 'LAb', 'LA', 'LA#', 'SIb', 'SI'];
 
@@ -42,9 +43,9 @@ test('link rovinati non rompono nulla', () => {
   assert.equal(s.bpm, 200);
 });
 test('ritmi pronti: battute intere e accordi riconosciuti', () => {
-  for (const r of S.RHYTHMS) assert.ok([12, 16].includes(S.totalUnits(r.steps)), r.name);
-  for (const p of S.PROGRESSIONS) for (const c of parseChords(p.chords)) assert.ok(getChord(c), c);
-  assert.deepEqual(S.countLabels(S.RHYTHMS.find((r) => r.name === 'Ballata').steps), ['1', 'e', '3', '4', 'e']);
+  for (const r of S.RHYTHMS) assert.ok([12, 16].includes(S.totalUnits(r.steps)), r.code);
+  for (const p of S.PROGRESSIONS) for (const c of parseChords(p)) assert.ok(getChord(c), c);
+  assert.deepEqual(S.countLabels(S.RHYTHMS[5].steps), ['1', 'e', '3', '4', 'e']);
 });
 test('i link e i salvataggi della versione precedente si aprono ancora', () => {
   const s = S.songFromHash('#t=Giro+di+DO&c=DO+LAm+FA+SOL&r=D4D4D2U2D2U2&b=80');
@@ -53,8 +54,7 @@ test('i link e i salvataggi della versione precedente si aprono ancora', () => {
   assert.equal(S.cleanSong({ title: 'x', chords: 'SOL', steps: [{ dir: 'D', len: 4 }], bpm: 70 }).parts.length, 1);
 });
 test('brani pronti: ogni accordo esiste e i dati passano la pulizia', () => {
-  for (const { note, ...song } of S.SONGS) {
-    assert.ok(note);
+  for (const song of S.builtInSongs()) {
     assert.deepEqual(S.cleanSong(song), song);
     for (const b of S.songBars(song)) assert.ok(getChord(b.chord), b.chord);
   }
@@ -98,9 +98,40 @@ test('importa ChordPro e segnala ciò che non conosce', () => {
   assert.deepEqual(r.unknown, ['Caug']);
   assert.deepEqual(importSong('Solo parole\nsenza accordi').parts, []);
 });
-test('l’esempio mostrato nella finestra si carica davvero', async () => {
-  const source = await (await import('node:fs/promises')).readFile(new URL('../src/ImportDialog.jsx', import.meta.url), 'utf8');
-  const r = importSong(/EXAMPLE = `([^`]+)`/.exec(source)[1]);
-  assert.equal(r.title, 'La mia canzone');
-  assert.deepEqual(r.parts, [{ name: 'Strofa', chords: 'SOL DO SOL RE7' }, { name: 'Ritornello', chords: 'DO SOL RE7 SOL' }]);
+test('ogni lingua ha tutti i testi, e l’esempio della finestra si carica davvero', () => {
+  const shape = (v) => (Array.isArray(v) ? v.map(shape) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, shape(x)])) : typeof v);
+  for (const [code, l] of Object.entries(LANGS)) {
+    assert.deepEqual(shape(l), shape(LANGS.it), code);
+    assert.equal(l.rhythms.length, S.RHYTHMS.length);
+    assert.equal(l.progressions.length, S.PROGRESSIONS.length);
+    for (const { title, description } of [l.meta, l.rhythmsPage, l.chordsPage]) {
+      assert.ok(title.length <= 70 && description.length <= 160, `${code}: ${title}`);
+    }
+    setLang(code);
+    const r = importSong(L.imp.example);
+    assert.equal(r.title, L.imp.mySong);
+    assert.deepEqual(r.parts.map((p) => p.name), [L.imp.verse, L.imp.chorus]);
+    assert.deepEqual(r.parts.map((p) => S.inNotation(p.chords, 'it')), ['SOL DO SOL RE7', 'DO SOL RE7 SOL']);
+    for (const song of S.builtInSongs()) assert.deepEqual(S.localizeBuiltIn(song), song);
+  }
+  setLang('en');
+  const english = S.builtInSongs()[0];
+  setLang('it');
+  assert.equal(S.localizeBuiltIn(english).title, 'La casa del sole nascente');
+  assert.equal(S.localizeBuiltIn(english).parts[1].name, 'Seconda parte');
+});
+test('indirizzi tra le pagine', () => {
+  setLang('en', 'chordsPage');
+  assert.equal(href(), '../../en/');
+  assert.equal(href('rhythmsPage', 'it'), '../../ritmi-chitarra/');
+  setLang('it');
+  assert.equal(href(), './');
+  assert.equal(href('home', 'de'), './de/');
+  assert.equal(pagePath('fr', 'chordsPage'), 'fr/accords-guitare/');
+});
+test('accenti e H tedesco', () => {
+  assert.equal(chordName('Ré7', 'en'), 'D7');
+  assert.equal(chordName('Hm', 'en'), 'Bm');
+  assert.deepEqual(importSong('Couplet\nRé  Lam  Fá').parts, [{ name: 'Couplet', chords: 'Re Lam Fa' }]);
 });

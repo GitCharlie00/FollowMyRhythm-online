@@ -1,17 +1,22 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, Share2, Trash2, Upload } from 'lucide-react';
-import { chordName, getChord, parseChords, transpose } from './chords.js';
+import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, Share2, Trash2, Upload, X } from 'lucide-react';
+import { getChord, chordName, parseChords, transpose } from './chords.js';
 import { DONATE_URL } from './config.js';
 import { createEngine } from './engine.js';
 import Editor from './Editor.jsx';
 import { Diagram, Stroke } from './Glyphs.jsx';
 import ImportDialog from './ImportDialog.jsx';
+import { L, LANGS, href, lang } from './i18n/index.js';
+import { Footer, MiniRhythm, Support, TopBar } from './Site.jsx';
 import {
-  BPM_MAX, BPM_MIN, DEFAULT_SONG, DIRS, LEVELS, RHYTHMS, SONGS,
-  clampBpm, cleanSong, countLabels, songBars, songFromHash, songToHash, stepsCode,
+  BPM_MAX, BPM_MIN, LEVELS, RHYTHMS,
+  builtInSongs, clampBpm, cleanSong, countLabels, localizeBuiltIn, songBars, songFromHash, songToHash, stepsCode,
 } from './song.js';
 
 const KEY = 'followmyrhythm-online';
+const LANG_KEY = `${KEY}-lingua`; // ha già chiuso l'avviso sulla lingua
+const COFFEE_KEY = `${KEY}-caffe`; // minuti suonati, oppure "visto"
+const COFFEE_AFTER = 10; // minuti
 const REST = { step: -1, chord: 0, count: 0, tick: 0 };
 
 function readJson(key) {
@@ -22,37 +27,42 @@ function readJson(key) {
 const OLD_EXAMPLE = 'SOL SIm DO RE SOL DO SOL RE DO SOL';
 const keep = (song) => (song && !(song.title.startsWith('Alzo gli occhi') && song.parts[0].chords === OLD_EXAMPLE) ? song : null);
 
+const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* memoria non disponibile */ } };
+
+/** La lingua del browser, se il sito c'è anche in quella e non è già questa. */
+function betterLang() {
+  const wanted = navigator.languages?.map((l) => l.slice(0, 2).toLowerCase()).find((l) => Object.hasOwn(LANGS, l));
+  return wanted && wanted !== lang && !readJson(LANG_KEY) ? wanted : null;
+}
+
 function boot() {
-  const stored = readJson(KEY);
-  const mine = keep(cleanSong(stored?.song));
-  const linked = songFromHash(location.hash);
+  // Durante la generazione delle pagine statiche non c'è un browser.
+  const server = import.meta.env.SSR;
+  const stored = server ? null : readJson(KEY);
+  const mine = localizeBuiltIn(keep(cleanSong(stored?.song)));
+  const linked = server ? null : songFromHash(location.hash);
   const list = Array.isArray(stored?.saved) ? stored.saved.map(cleanSong).filter(keep) : [];
   return {
-    song: linked || mine || cleanSong(DEFAULT_SONG),
+    song: linked || mine || builtInSongs()[0],
     saved: list,
-    notation: stored?.notation === 'en' ? 'en' : 'it',
+    names: ['it', 'en'].includes(stored?.names) ? stored.names : stored?.notation === 'en' ? 'en' : null,
     clickOn: stored?.clickOn !== false,
     guitarOn: stored?.guitarOn !== false,
     replaced: linked && mine ? mine : null,
     linked: Boolean(linked),
+    offerLang: server ? null : betterLang(),
   };
 }
 
-function MiniRhythm({ steps }) {
-  return (
-    <span className="mini">
-      {steps.map((s, i) => <span key={i} style={{ flexGrow: s.len }}><Stroke dir={s.dir} /></span>)}
-    </span>
-  );
-}
-
-const describe = (steps) => steps.map((s) => DIRS[s.dir].toLowerCase()).join(', ');
+const describe = (steps) => steps.map((s) => L.dirs[s.dir].toLowerCase()).join(', ');
 
 export default function App() {
   const [first] = useState(boot);
   const [song, setSong] = useState(first.song);
   const [saved, setSaved] = useState(first.saved);
-  const [notation, setNotation] = useState(first.notation);
+  const [names, setNames] = useState(first.names); // null = quelli abituali nella lingua
+  const notation = names ?? L.notation;
+  const [offerLang, setOfferLang] = useState(first.offerLang);
   const [clickOn, setClickOn] = useState(first.clickOn);
   const [guitarOn, setGuitarOn] = useState(first.guitarOn);
   const [ramp, setRamp] = useState(0); // velocità di arrivo; 0 = spento
@@ -64,7 +74,7 @@ export default function App() {
   const [importing, setImporting] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
   const [toast, setToast] = useState(() => (first.linked
-    ? { text: `Hai aperto “${first.song.title || 'un ritmo'}” da un link.`, restore: first.replaced } : null));
+    ? { text: L.opened(first.song.title || L.aRhythm), restore: first.replaced } : null));
 
   const { bpm } = song;
   const cur = Math.min(partIndex, song.parts.length - 1);
@@ -87,6 +97,8 @@ export default function App() {
   const engineRef = useRef(null);
   const startBpm = useRef(null);
   const lockRef = useRef(null);
+  const playedFrom = useRef(null);
+  const [nudge, setNudge] = useState(false);
   useEffect(() => { stateRef.current = { bars, from, to, song, bpm, clickOn, guitarOn, ramp }; });
   useEffect(() => {
     const engine = createEngine(() => stateRef.current, (e) => {
@@ -105,6 +117,16 @@ export default function App() {
     lockRef.current = null;
     setPlaying(false);
     setLive((l) => ({ ...REST, chord: l.chord }));
+    // Una volta sola, a chi ha suonato davvero.
+    if (playedFrom.current !== null) {
+      const before = readJson(COFFEE_KEY);
+      const minutes = (Number(before) || 0) + (performance.now() - playedFrom.current) / 60000;
+      playedFrom.current = null;
+      if (DONATE_URL && before !== 'visto') {
+        store(COFFEE_KEY, minutes < COFFEE_AFTER ? minutes : 'visto');
+        if (minutes >= COFFEE_AFTER) setNudge(true);
+      }
+    }
     // Dopo l'allenamento progressivo si riparte dalla velocità scelta.
     const back = startBpm.current;
     startBpm.current = null;
@@ -113,6 +135,7 @@ export default function App() {
   const toggle = useCallback(() => {
     if (playing) { stop(); return; }
     startBpm.current = stateRef.current.bpm;
+    playedFrom.current = performance.now();
     engineRef.current.start();
     lock();
     setPlaying(true);
@@ -136,8 +159,8 @@ export default function App() {
   /* ---------- brano ---------- */
   useEffect(() => {
     if (playing && ramp) return; // la velocità sta salendo da sola: non è da salvare
-    try { localStorage.setItem(KEY, JSON.stringify({ song, saved, notation, clickOn, guitarOn })); } catch { /* memoria non disponibile */ }
-  }, [song, saved, notation, clickOn, guitarOn, playing, ramp]);
+    store(KEY, { song, saved, names, clickOn, guitarOn });
+  }, [song, saved, names, clickOn, guitarOn, playing, ramp]);
 
   const patch = (change) => setSong((s) => ({ ...s, ...change }));
   const goTo = (i) => {
@@ -163,10 +186,10 @@ export default function App() {
   };
   const addPart = () => {
     const at = cur + 1;
-    setParts([...song.parts.slice(0, at), { ...part, name: `Parte ${song.parts.length + 1}` }, ...song.parts.slice(at)], at);
+    setParts([...song.parts.slice(0, at), { ...part, name: L.part(song.parts.length + 1) }, ...song.parts.slice(at)], at);
   };
   const removePart = () => {
-    offerUndo(`“${part.name}” eliminata.`);
+    offerUndo(L.deleted(part.name));
     setParts(song.parts.filter((_, i) => i !== cur), Math.max(0, cur - 1));
   };
   const movePart = (by) => {
@@ -178,13 +201,13 @@ export default function App() {
     parts: song.parts.map((p) => ({ ...p, chords: parseChords(p.chords).map((c) => transpose(c, n, notation)).join(' ') })),
   });
   const applyRhythm = (r) => {
-    offerUndo(`${part.name}: ${r.name}.`);
+    offerUndo(`${part.name}: ${L.rhythms[r.id][0]}.`);
     patchPart({ steps: r.steps });
     // Con più parti la velocità è della canzone, non del ritmo.
     if (song.parts.length === 1) changeBpm(r.bpm);
   };
   const rhythmEverywhere = () => {
-    offerUndo('Ritmo applicato a tutte le parti.');
+    offerUndo(L.everywhereDone);
     patch({ parts: song.parts.map((p) => ({ ...p, steps })) });
   };
   const changeBpm = (n) => {
@@ -209,7 +232,7 @@ export default function App() {
       const linked = songFromHash(location.hash);
       if (!linked) return;
       clear();
-      load(linked, `Hai aperto “${linked.title || 'un ritmo'}” da un link.`);
+      load(linked, L.opened(linked.title || L.aRhythm));
     };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
@@ -256,14 +279,14 @@ export default function App() {
   };
 
   const save = () => {
-    const title = song.title.trim() || 'Senza titolo';
+    const title = song.title.trim() || L.untitled;
     const copy = { ...song, title };
     patch({ title });
-    setToast({ text: `“${title}” salvata su questo dispositivo.`, restoreSaved: saved });
+    setToast({ text: L.saved(title), restoreSaved: saved });
     setSaved([copy, ...saved.filter((s) => s.title !== title)]);
   };
   const remove = (item) => {
-    setToast({ text: `“${item.title}” eliminata.`, restoreSaved: saved });
+    setToast({ text: L.deleted(item.title), restoreSaved: saved });
     setSaved(saved.filter((s) => s !== item));
   };
 
@@ -276,7 +299,7 @@ export default function App() {
     }
     try {
       await navigator.clipboard.writeText(url);
-      setToast({ text: 'Link copiato: chi lo apre trova accordi, ritmo e velocità.' });
+      setToast({ text: L.linkCopied });
     } catch { setShareUrl(url); }
   };
 
@@ -285,55 +308,54 @@ export default function App() {
 
   return (
     <>
-      <header className="top">
-        <a className="brand" href="./">FollowMyRhythm</a>
-        <div className="notation" role="group" aria-label="Nomi degli accordi">
-          <button aria-pressed={notation === 'it'} onClick={() => setNotation('it')}>DO RE MI</button>
-          <button aria-pressed={notation === 'en'} onClick={() => setNotation('en')}>C D E</button>
-        </div>
-        <button className="share" onClick={share}><Share2 aria-hidden="true" /><span>Condividi</span></button>
-      </header>
+      {offerLang && (
+        <p className="offerlang" lang={offerLang}>
+          <a href={href('home', offerLang)}>{LANGS[offerLang].suggest}</a>
+          <button aria-label={LANGS[offerLang].imp.close} onClick={() => { store(LANG_KEY, true); setOfferLang(null); }}><X /></button>
+        </p>
+      )}
+      <TopBar><button className="share" onClick={share}><Share2 aria-hidden="true" /><span>{L.share}</span></button></TopBar>
 
       <main>
         <section className="stage">
           <div className="wrap">
             <div className="intro">
-              <h1>La ritmica della chitarra, una pennata alla volta</h1>
-              <p>{song.title || 'Senza titolo'}</p>
+              <h1>{L.h1}</h1>
+              <p>{song.title || L.untitled}</p>
             </div>
 
             {shareUrl && (
-              <label className="sharebox">Copia questo link
+              <label className="sharebox">{L.copyLink}
                 <input id="shareUrl" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
               </label>
             )}
 
             <div className="chords">
               <div className="current">
-                <div><small>Adesso</small><strong>{show(bars[now].chord)}</strong></div>
+                <div><small>{L.now}</small><strong>{show(bars[now].chord)}</strong></div>
                 <Diagram name={bars[now].chord} />
               </div>
               <div className="following">
-                <div><small>Poi</small><strong>{show(bars[after].chord)}</strong></div>
+                <div><small>{L.next}</small><strong>{show(bars[after].chord)}</strong></div>
                 <Diagram name={bars[after].chord} />
               </div>
             </div>
 
-            <div className="lane" role="img" aria-label={`Ritmo: ${describe(laneSteps)}`}>
+            <div className="lane" role="img" aria-label={`${L.rhythmIs}: ${describe(laneSteps)}`}>
               <div className={live.step >= 0 && laneSteps[live.step]?.dir !== 'R' ? 'strings ring' : 'strings'} key={live.tick}>
                 {[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}
               </div>
               {laneSteps.map((s, i) => (
-                <div key={i} className={`step ${s.dir} ${playing && i === live.step ? 'on' : ''}`} style={{ flexGrow: s.len }}>
+                <div key={i} className={`step ${s.dir} len${s.len} ${playing && i === live.step ? 'on' : ''}`}>
                   <Stroke dir={s.dir} /><b>{labels[i]}</b>
                 </div>
               ))}
-              {live.count > 0 && <div className="count"><strong>{live.count}</strong><span>Preparati</span></div>}
+              {live.count > 0 && <div className="count"><strong>{live.count}</strong><span>{L.getReady}</span></div>}
             </div>
 
             <div className="track">
-              {overflow && <button aria-label="Accordi precedenti" onClick={() => slide(-1)}><ChevronLeft /></button>}
-              <div className="progression" ref={progressionRef} aria-label="Successione degli accordi">
+              {overflow && <button aria-label={L.prevChords} onClick={() => slide(-1)}><ChevronLeft /></button>}
+              <div className="progression" ref={progressionRef} aria-label={L.progression}>
                 {bars.map((b, i) => (
                   <Fragment key={i}>
                     {song.parts.length > 1 && b.part !== bars[i - 1]?.part && <span>{song.parts[b.part].name}</span>}
@@ -342,30 +364,34 @@ export default function App() {
                   </Fragment>
                 ))}
               </div>
-              {overflow && <button aria-label="Accordi successivi" onClick={() => slide(1)}><ChevronRight /></button>}
+              {overflow && <button aria-label={L.nextChords} onClick={() => slide(1)}><ChevronRight /></button>}
             </div>
 
             <div className="transport">
               <button className="play" onClick={toggle}>
-                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{playing ? 'Pausa' : 'Suona'}
+                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{playing ? L.pause : L.play}
               </button>
               <div className="tempo">
-                <button aria-label="Rallenta di 5" onClick={() => changeBpm(bpm - 5)}><Minus /></button>
+                <button aria-label={L.slower} onClick={() => changeBpm(bpm - 5)}><Minus /></button>
                 <output htmlFor="bpm"><strong>{bpm}</strong> bpm</output>
-                <button aria-label="Accelera di 5" onClick={() => changeBpm(bpm + 5)}><Plus /></button>
-                <input id="bpm" type="range" min={BPM_MIN} max={BPM_MAX} value={bpm} aria-label="Velocità" onChange={(e) => changeBpm(+e.target.value)} />
-                <button onClick={tap} title="Tocca a tempo per impostare la velocità">Batti il tempo</button>
+                <button aria-label={L.faster} onClick={() => changeBpm(bpm + 5)}><Plus /></button>
+                <input id="bpm" type="range" min={BPM_MIN} max={BPM_MAX} value={bpm} aria-label={L.speed} onChange={(e) => changeBpm(+e.target.value)} />
+                <button onClick={tap} title={L.tapTitle}>{L.tap}</button>
               </div>
               <div className="options">
-                <label><input id="clickOn" type="checkbox" checked={clickOn} onChange={(e) => setClickOn(e.target.checked)} />Metronomo</label>
-                <label><input id="guitarOn" type="checkbox" checked={guitarOn} onChange={(e) => setGuitarOn(e.target.checked)} />Chitarra</label>
+                <label><input id="clickOn" type="checkbox" checked={clickOn} onChange={(e) => setClickOn(e.target.checked)} />{L.metronome}</label>
+                <label><input id="guitarOn" type="checkbox" checked={guitarOn} onChange={(e) => setGuitarOn(e.target.checked)} />{L.guitar}</label>
                 <label><input id="ramp" type="checkbox" checked={ramp > 0} onChange={(e) => setRamp(e.target.checked ? rampOptions[0] : 0)} />
-                  {ramp ? `Accelera fino a ${ramp}` : 'Accelera a ogni giro'}</label>
+                  {ramp ? L.rampTo(ramp) : L.ramp}</label>
                 {song.parts.length > 1 && (
-                  <label><input id="loopPart" type="checkbox" checked={loopPart} onChange={(e) => setLoopPart(e.target.checked)} />Ripeti solo “{part.name}”</label>
+                  <label><input id="loopPart" type="checkbox" checked={loopPart} onChange={(e) => setLoopPart(e.target.checked)} />{L.loop(part.name)}</label>
                 )}
+                <div className="notation" role="group" aria-label={L.notationLabel}>
+                  <button aria-pressed={notation === 'it'} onClick={() => setNames('it')}>DO RE MI</button>
+                  <button aria-pressed={notation === 'en'} onClick={() => setNames('en')}>C D E</button>
+                </div>
                 {ramp > 0 && !playing && (
-                  <select id="rampTo" aria-label="Velocità di arrivo" value={ramp} onChange={(e) => setRamp(+e.target.value)}>
+                  <select id="rampTo" aria-label={L.target} value={ramp} onChange={(e) => setRamp(+e.target.value)}>
                     {[...new Set([ramp, ...rampOptions])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} bpm</option>)}
                   </select>
                 )}
@@ -376,25 +402,25 @@ export default function App() {
 
         <section className="songs">
           <div className="wrap">
-            <h2>Scegli una canzone o carica la tua</h2>
+            <h2>{L.chooseSong}</h2>
             <div className="cards">
               <button className="own" onClick={() => setImporting(true)}>
-                <Upload aria-hidden="true" /><strong>Carica la tua</strong><span>Incolla il testo con gli accordi, o apri un file</span>
+                <Upload aria-hidden="true" /><strong>{L.upload}</strong><span>{L.uploadHint}</span>
               </button>
-              {SONGS.map((s) => (
-                <button key={s.title} aria-pressed={s.title === song.title} onClick={() => load(cleanSong(s), `Aperta “${s.title}”.`)}>
-                  <strong>{s.title}</strong><span>{s.note}</span>
+              {builtInSongs().map((s, i) => (
+                <button key={s.title} aria-pressed={s.title === song.title} onClick={() => load(s, L.loaded(s.title))}>
+                  <strong>{s.title}</strong><span>{L.songs[i][1]}</span>
                   <span>{[...new Set(songBars(s).map((b) => show(b.chord)))].join(' ')}</span>
                 </button>
               ))}
             </div>
             <div className="saved">
-              {saved.length > 0 && <h3>Le tue canzoni</h3>}
+              {saved.length > 0 && <h3>{L.mySongs}</h3>}
               <ul>
                 {saved.map((s) => (
                   <li key={s.title}>
-                    <button onClick={() => load(s, `Aperta “${s.title}”.`)}>{s.title}</button>
-                    <button aria-label={`Elimina ${s.title}`} onClick={() => remove(s)}><Trash2 /></button>
+                    <button onClick={() => load(s, L.loaded(s.title))}>{s.title}</button>
+                    <button aria-label={L.remove1(s.title)} onClick={() => remove(s)}><Trash2 /></button>
                   </li>
                 ))}
               </ul>
@@ -412,55 +438,53 @@ export default function App() {
 
         <section className="rhythms" ref={rhythmsRef}>
           <div className="wrap">
-            <h2>Scegli un ritmo{song.parts.length > 1 && ` per “${part.name}”`}</h2>
-            <div className="chips levels" role="group" aria-label="Difficoltà">
-              <button aria-pressed={!level} onClick={() => setLevel('')}>Tutti</button>
-              {Object.entries(LEVELS).map(([id, name]) => <button key={id} aria-pressed={level === id} onClick={() => setLevel(id)}>{name}</button>)}
+            <h2>{song.parts.length > 1 ? L.chooseRhythmFor(part.name) : L.chooseRhythm}</h2>
+            <div className="chips levels" role="group" aria-label={L.level}>
+              <button aria-pressed={!level} onClick={() => setLevel('')}>{L.all}</button>
+              {LEVELS.map((id) => <button key={id} aria-pressed={level === id} onClick={() => setLevel(id)}>{L.levels[id]}</button>)}
             </div>
             <div className="cards">
               {RHYTHMS.filter((r) => !level || r.level === level).map((r) => (
-                <button key={r.name} aria-pressed={stepsCode(r.steps) === stepsCode(steps)} onClick={() => applyRhythm(r)}>
+                <button key={r.id} aria-pressed={stepsCode(r.steps) === stepsCode(steps)} onClick={() => applyRhythm(r)}>
                   <MiniRhythm steps={r.steps} />
-                  <strong>{r.name}</strong><span>{r.note}, {r.bpm} bpm</span>
+                  <strong>{L.rhythms[r.id][0]}</strong><span>{L.rhythms[r.id][1]}, {r.bpm} bpm</span>
                 </button>
               ))}
             </div>
-            {song.parts.length > 1 && <button className="everywhere" onClick={rhythmEverywhere}>Usa questo ritmo in tutte le parti</button>}
+            <div className="under">
+              {song.parts.length > 1 && <button className="everywhere" onClick={rhythmEverywhere}>{L.useEverywhere}</button>}
+              <a className="link" href={href('rhythmsPage')}>{L.rhythmsPage.link}</a>
+            </div>
           </div>
         </section>
 
         <section className="how">
           <div className="wrap">
-            <h2>Come esercitarsi</h2>
-            <dl>
-              <div><dt>Parti lento</dt><dd>Scendi finché non sbagli più, anche a 50 bpm. Poi attiva “Accelera a ogni giro”: sale di 5 bpm per volta.</dd></div>
-              <div><dt>Non fermare il polso</dt><dd>La mano va su e giù anche nelle pause. Conta ad alta voce i numeri e le “e” sotto le frecce.</dd></div>
-              <div><dt>Mandalo a chi suona con te</dt><dd>“Condividi” crea un link con accordi, ritmo e velocità. Comodo per allievi, cori e gruppi.</dd></div>
-            </dl>
-            <p>Su iPhone non senti nulla? Disattiva la modalità silenziosa. Dal computer, la barra spaziatrice avvia e ferma.</p>
+            <h2>{L.how}</h2>
+            <dl>{L.tips.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
+            <p>{L.tipsNote}</p>
           </div>
         </section>
+        <Support />
       </main>
 
-      <footer>
-        <div className="wrap">
-          <p>Gratis, senza registrazione e senza pubblicità. I tuoi brani restano nel tuo browser.</p>
-          {DONATE_URL && (
-            <div className="donate">
-              <a href={DONATE_URL} target="_blank" rel="noopener noreferrer">Offrimi un caffè</a>
-              <small>Offerta libera a chi ha creato il sito. Non sblocca nulla: tutto resta gratis per tutti.</small>
-            </div>
-          )}
-        </div>
-      </footer>
+      <Footer />
 
       {importing && (
         <ImportDialog steps={steps} onClose={() => setImporting(false)}
-          onImport={(next) => { setImporting(false); load(next, `Caricata “${next.title}”. Ora scegli un ritmo per ogni parte.`); }} />
+          onImport={(next) => { setImporting(false); load(next, L.imported(next.title)); }} />
       )}
 
+      {nudge && !toast && (
+        <div className="toast">
+          <p>{L.donate.nudge}
+            <a href={DONATE_URL} target="_blank" rel="noopener noreferrer" onClick={() => setNudge(false)}>{L.donate.button}</a>
+            <button onClick={() => setNudge(false)}>{L.donate.no}</button>
+          </p>
+        </div>
+      )}
       <div className="toast" role="status">
-        {toast && <p>{toast.text}{(toast.restore || toast.restoreSaved) && <button onClick={undo}>Annulla</button>}</p>}
+        {toast && <p>{toast.text}{(toast.restore || toast.restoreSaved) && <button onClick={undo}>{L.undo}</button>}</p>}
       </div>
     </>
   );

@@ -1,8 +1,8 @@
 // Un brano: { title, bpm, parts: [{ name, chords, steps }] }. Durate in sedicesimi (4 = un tempo).
-import { parseChords } from './chords.js';
+import { chordName, parseChords } from './chords.js';
+import { L, LANGS } from './i18n/index.js';
 
-export const DIRS = { D: 'Giù', U: 'Su', X: 'Stoppata', R: 'Pausa' };
-export const LENGTHS = [[1, '1/16'], [2, '1/8'], [3, '1/8 col punto'], [4, '1/4'], [6, '1/4 col punto'], [8, '1/2']];
+export const lengths = () => [[1, '1/16'], [2, '1/8'], [3, `1/8 ${L.editor.dotted}`], [4, '1/4'], [6, `1/4 ${L.editor.dotted}`], [8, '1/2']];
 export const BPM_MIN = 40;
 export const BPM_MAX = 200;
 export const MAX_STEPS = 16;
@@ -22,64 +22,68 @@ export const totalUnits = (steps) => steps.reduce((n, s) => n + s.len, 0);
 export function countLabels(steps) {
   let pos = 0;
   return steps.map((s) => {
-    const label = pos % 4 === 0 ? String(pos / 4 + 1) : pos % 4 === 2 ? 'e' : '';
+    const label = pos % 4 === 0 ? String(pos / 4 + 1) : pos % 4 === 2 ? L.and : '';
     pos += s.len;
     return label;
   });
 }
 
-export const LEVELS = { facile: 'Facili', medio: 'Medi', difficile: 'Difficili', tre: 'In tre tempi' };
+// I nomi stanno in src/i18n, nello stesso ordine.
 export const RHYTHMS = [
-  { name: 'Quattro in giù', note: 'Per cominciare', code: 'D4D4D4D4', bpm: 70, level: 'facile' },
-  { name: 'Canto di gruppo', note: 'Semplice e sostenuto', code: 'D4D4D2U2D2U2', bpm: 80, level: 'facile' },
-  { name: 'Ottavi in giù', note: 'Dritto, da rock', code: 'D2D2D2D2D2D2D2D2', bpm: 90, level: 'facile' },
-  { name: 'Passeggiata', note: 'Basso e risposta', code: 'D4D2U2D4D2U2', bpm: 84, level: 'facile' },
-  { name: 'Da falò', note: 'Va bene quasi ovunque', code: 'D4D2U2R2U2D2U2', bpm: 90, level: 'medio' },
-  { name: 'Ballata', note: 'Lento, con respiro', code: 'D6U2D4D2U2', bpm: 66, level: 'medio' },
-  { name: 'In levare', note: 'Accento sul “e”', code: 'R2U2R2U2R2U2R2U2', bpm: 76, level: 'medio' },
-  { name: 'Pop con stoppata', note: 'Colpo secco su 2 e 4', code: 'D2U2X2U2D2U2X2U2', bpm: 92, level: 'medio' },
-  { name: 'Tre colpi larghi', note: 'Accenti spostati', code: 'D6D6D4', bpm: 88, level: 'medio' },
-  { name: 'Sincopato', note: 'Il 2 e il 3 restano vuoti', code: 'D4R2U2R2U2D2U2', bpm: 80, level: 'difficile' },
-  { name: 'Galoppo', note: 'Uno lungo, due corti', code: 'D2D1U1D2D1U1D2D1U1D2D1U1', bpm: 72, level: 'difficile' },
-  { name: 'Funk', note: 'Stoppate e sedicesimi', code: 'D2X1U1R1U1D1U1X2R1U1D1U1D1U1', bpm: 70, level: 'difficile' },
-  { name: 'Tre in giù', note: 'Il più semplice in tre', code: 'D4D4D4', bpm: 84, level: 'tre' },
-  { name: 'Valzer', note: 'Il classico', code: 'D4D2U2D2U2', bpm: 100, level: 'tre' },
-  { name: 'Tre scorrevole', note: 'La mano non si ferma', code: 'D2U2D2U2D2U2', bpm: 96, level: 'tre' },
-  { name: 'Tre sospeso', note: 'Il 2 resta vuoto', code: 'D4R2U2D2U2', bpm: 90, level: 'tre' },
-].map(({ code, ...r }) => ({ ...r, steps: parseSteps(code) }));
-const rhythm = (name) => RHYTHMS.find((r) => r.name === name).steps;
+  { code: 'D4D4D4D4', bpm: 70, level: 'facile' },
+  { code: 'D4D4D2U2D2U2', bpm: 80, level: 'facile' },
+  { code: 'D2D2D2D2D2D2D2D2', bpm: 90, level: 'facile' },
+  { code: 'D4D2U2D4D2U2', bpm: 84, level: 'facile' },
+  { code: 'D4D2U2R2U2D2U2', bpm: 90, level: 'medio' },
+  { code: 'D6U2D4D2U2', bpm: 66, level: 'medio' },
+  { code: 'R2U2R2U2R2U2R2U2', bpm: 76, level: 'medio' },
+  { code: 'D2U2X2U2D2U2X2U2', bpm: 92, level: 'medio' },
+  { code: 'D6D6D4', bpm: 88, level: 'medio' },
+  { code: 'D4R2U2R2U2D2U2', bpm: 80, level: 'difficile' },
+  { code: 'D2D1U1D2D1U1D2D1U1D2D1U1', bpm: 72, level: 'difficile' },
+  { code: 'D2X1U1R1U1D1U1X2R1U1D1U1D1U1', bpm: 70, level: 'difficile' },
+  { code: 'D4D4D4', bpm: 84, level: 'tre' },
+  { code: 'D4D2U2D2U2', bpm: 100, level: 'tre' },
+  { code: 'D2U2D2U2D2U2', bpm: 96, level: 'tre' },
+  { code: 'D4R2U2D2U2', bpm: 90, level: 'tre' },
+].map((r, id) => ({ ...r, id, steps: parseSteps(r.code) }));
+export const LEVELS = ['facile', 'medio', 'difficile', 'tre'];
 
 export const PROGRESSIONS = [
-  { name: 'Giro di DO', chords: 'DO LAm FA SOL' },
-  { name: 'Giro di SOL', chords: 'SOL MIm DO RE' },
-  { name: 'Giro di RE', chords: 'RE SIm SOL LA' },
-  { name: 'Giro di LA', chords: 'LA FA#m RE MI' },
-  { name: 'Quattro accordi pop', chords: 'SOL RE MIm DO' },
-  { name: 'Pop in minore', chords: 'LAm FA DO SOL' },
-  { name: 'Solo due accordi', chords: 'MIm RE' },
-  { name: 'Tre accordi rock', chords: 'LA RE MI RE' },
-  { name: 'Discesa malinconica', chords: 'LAm SOL FA MI' },
-  { name: 'Canone', chords: 'RE LA SIm FA#m SOL RE SOL LA' },
-  { name: 'Jazz', chords: 'REm7 SOL7 DOmaj7 LA7' },
-  { name: 'Blues in LA', chords: 'LA7 LA7 LA7 LA7 RE7 RE7 LA7 LA7 MI7 RE7 LA7 MI7' },
+  'DO LAm FA SOL',
+  'SOL MIm DO RE',
+  'RE SIm SOL LA',
+  'LA FA#m RE MI',
+  'SOL RE MIm DO',
+  'LAm FA DO SOL',
+  'MIm RE',
+  'LA RE MI RE',
+  'LAm SOL FA MI',
+  'RE LA SIm FA#m SOL RE SOL LA',
+  'REm7 SOL7 DOmaj7 LA7',
+  'LA7 LA7 LA7 LA7 RE7 RE7 LA7 LA7 MI7 RE7 LA7 MI7',
 ];
 
-// Solo brani tradizionali di pubblico dominio, e solo gli accordi.
-export const SONGS = [
-  { title: 'La casa del sole nascente', note: 'Tradizionale, con il FA', bpm: 104, parts: [
-    { name: 'Prima parte', chords: 'LAm DO RE FA LAm DO MI MI', steps: rhythm('Tre scorrevole') },
-    { name: 'Seconda parte', chords: 'LAm DO RE FA LAm MI LAm MI', steps: rhythm('Valzer') },
-  ] },
-  { title: 'When the Saints', note: 'Tradizionale, 3 accordi facili', bpm: 88, parts: [
-    { name: 'Prima parte', chords: 'SOL SOL SOL SOL SOL SOL RE RE', steps: rhythm('Canto di gruppo') },
-    { name: 'Seconda parte', chords: 'SOL SOL7 DO DO SOL RE SOL SOL', steps: rhythm('Da falò') },
-  ] },
-  { title: 'Amazing Grace', note: 'In tre tempi, lenta', bpm: 76, parts: [
-    { name: 'Prima parte', chords: 'SOL SOL7 DO SOL SOL MIm RE RE', steps: rhythm('Tre in giù') },
-    { name: 'Seconda parte', chords: 'SOL SOL7 DO SOL SOL RE SOL SOL', steps: rhythm('Valzer') },
-  ] },
+// Solo brani tradizionali di pubblico dominio, e solo gli accordi. Per ogni parte: accordi e numero del ritmo.
+const BUILT_IN = [
+  { bpm: 104, parts: [['LAm DO RE FA LAm DO MI MI', 14], ['LAm DO RE FA LAm MI LAm MI', 13]] },
+  { bpm: 88, parts: [['SOL SOL SOL SOL SOL SOL RE RE', 1], ['SOL SOL7 DO DO SOL RE SOL SOL', 4]] },
+  { bpm: 76, parts: [['SOL SOL7 DO SOL SOL MIm RE RE', 12], ['SOL SOL7 DO SOL SOL RE SOL SOL', 13]] },
 ];
-export const DEFAULT_SONG = SONGS[0];
+export const inNotation = (chords, notation) => parseChords(chords).map((c) => chordName(c, notation)).join(' ');
+export const builtInSongs = () => BUILT_IN.map(({ bpm, parts }, i) => ({
+  title: L.songs[i][0], bpm,
+  parts: parts.map(([chords, r], n) => ({ name: n ? L.partB : L.partA, chords: inNotation(chords, L.notation), steps: RHYTHMS[r].steps })),
+}));
+
+/** Un brano già pronto salvato in un'altra lingua prende i nomi di quella attuale. */
+export function localizeBuiltIn(song) {
+  const all = Object.values(LANGS);
+  const i = song ? BUILT_IN.findIndex((_, n) => all.some((l) => l.songs[n][0] === song.title)) : -1;
+  if (i < 0) return song;
+  const name = (n) => (all.some((l) => l.partA === n) ? L.partA : all.some((l) => l.partB === n) ? L.partB : n);
+  return { ...song, title: L.songs[i][0], parts: song.parts.map((p) => ({ ...p, name: name(p.name) })) };
+}
 
 function cleanPart(raw, i) {
   if (!raw || typeof raw.chords !== 'string') return null;
@@ -87,7 +91,7 @@ function cleanPart(raw, i) {
     ? raw.steps.map((s) => `${s?.dir}${s?.len}`).join('') : raw.steps);
   if (!steps.length) return null;
   return {
-    name: String(raw.name || `Parte ${i + 1}`).slice(0, 30),
+    name: String(raw.name || L.part(i + 1)).slice(0, 30),
     chords: raw.chords.split(/\s+/).filter(Boolean).slice(0, MAX_CHORDS).map((c) => c.slice(0, 12)).join(' '),
     steps,
   };
